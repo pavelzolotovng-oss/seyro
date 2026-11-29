@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p emulator-results
+trap 'adb logcat -d > emulator-results/logcat.txt || true' EXIT
+runner=com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner
+test_class=com.seyro.vpn.updates.UpgradeTest
+adb install baseline.apk
+adb install -t upgrade-test.apk
+adb shell am instrument -w -e class "$test_class#seed" "$runner" | tee emulator-results/seed.txt
+grep -F 'OK (1 test)' emulator-results/seed.txt
+adb install -r seyro.apk | tee emulator-results/install.txt
+grep -Fx Success emulator-results/install.txt
+adb shell am instrument -w -e class "$test_class#verifyUpgrade" -e expectedCode "$SEYRO_VERSION_CODE" "$runner" | tee emulator-results/upgrade.txt
+grep -F 'OK (1 test)' emulator-results/upgrade.txt
+if adb install -r baseline.apk > emulator-results/downgrade.txt 2>&1; then
+  echo "Unexpected downgrade success"
+  exit 1
+fi
+grep -F INSTALL_FAILED_VERSION_DOWNGRADE emulator-results/downgrade.txt
