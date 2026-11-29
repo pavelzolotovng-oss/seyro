@@ -24,7 +24,7 @@ class GeoRoutingTest {
     }
    }
    assertEquals(ru, values.contains("geoip:ru"))
-   assertEquals(ru, values.contains("geosite:ru"))
+   assertEquals(ru, values.contains("geosite:category-ru"))
    assertEquals(ru, values.contains("domain:ru"))
    assertEquals(ru, values.contains("domain:xn--p1ai"))
    assertEquals(lan, values.contains("geoip:private"))
