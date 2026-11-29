@@ -43,9 +43,11 @@ fun VpnSettings(context: Context, onAppRouting: () -> Unit) {
  SettingsCategory("Маршрутизация") {
   SettingSwitch(prefs, "bypass_ru", "Российские домены и IP напрямую", true)
   SettingSwitch(prefs, "bypass_lan", "Локальная сеть напрямую", true)
+  val routingStatus by SeyroVpnService.routingStatus.collectAsState()
+  if (routingStatus.isNotBlank()) Text(routingStatus, style = MaterialTheme.typography.bodySmall)
   TextButton(onClick = onAppRouting) { Text("Исключения приложений") }
  }
- Text("Параметры сохраняются; применение этих настроек к трафику пока не реализовано полностью.", style = MaterialTheme.typography.bodySmall)
+ Text("Правила обхода применяются к новым соединениям. Для изменения MTU, DNS, транспорта и исключений приложений переподключите VPN.", style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
