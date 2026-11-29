@@ -28,8 +28,11 @@ object Diagnostics {
     }
     private fun Sequence<String>.takeLastSafe() = toList().takeLast(200)
     @Synchronized fun record(context: Context, event: Event, number: Int? = null) {
+        detail(context, event.label + (number?.let { " ($it)" } ?: ""))
+    }
+    @Synchronized internal fun detail(context: Context, message: String) {
         val time = java.text.SimpleDateFormat("dd.MM HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
-        val line = "$time | ${event.label}" + (number?.let { " ($it)" } ?: "")
+        val line = "$time | $message"
         val prefs = context.getSharedPreferences("diagnostics", 0)
         val next = (prefs.getString("events", "").orEmpty().lines().filter { it.isNotBlank() } + line).takeLast(200)
         prefs.edit().putString("events", next.joinToString("\n")).apply()
