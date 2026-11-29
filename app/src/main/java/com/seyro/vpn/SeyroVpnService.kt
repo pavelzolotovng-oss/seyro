@@ -12,8 +12,11 @@ class SeyroVpnService : VpnService() {
     private val tun by lazy { TunController(this) }
     private var protector: SocketProtector? = null
     private var ownsCore = false
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var stopping = false
 
     companion object {
+        val state = kotlinx.coroutines.flow.MutableStateFlow("Не подключено")
         const val START = "com.seyro.vpn.START"
         const val STOP = "com.seyro.vpn.STOP"
         const val CONFIG = "xray_config"
@@ -39,13 +42,15 @@ class SeyroVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action != START) {
-            shutdown()
-            stopSelf()
+            requestStop()
             return START_NOT_STICKY
         }
-        if (ownsCore) return START_NOT_STICKY
+        if (state.value == "Подключение…" || state.value == "Ядро запущено" || stopping) return START_NOT_STICKY
+        startForeground(ID, notification("Подключение…"))
+        state.value = "Подключение…"
+        worker.execute {
         try {
-            startForeground(ID, notification("Подключение…"))
+            check(!stopping)
             check(prepare(this) == null) { "VPN permission required" }
             val config = requireNotNull(intent.getStringExtra(CONFIG))
             val mtu = intent.getIntExtra(MTU, 1500)
@@ -61,12 +66,16 @@ class SeyroVpnService : VpnService() {
                 ownsCore = true
                 XrayEngine.startTun(config, fd)
             }
-            getSystemService(NotificationManager::class.java)
-                .notify(ID, notification("Ядро запущено"))
-        } catch (failure: Exception) {
+            if (!stopping) {
+                state.value = "Ядро запущено"
+                getSystemService(NotificationManager::class.java).notify(ID, notification("Ядро запущено"))
+            }
+        } catch (failure: Throwable) {
             Log.e("SeyroVpnService", "VPN startup failed: " + failure.javaClass.simpleName)
             shutdown()
+            state.value = "Ошибка запуска VPN"
             stopSelf()
+        }
         }
         return START_NOT_STICKY
     }
@@ -81,11 +90,26 @@ class SeyroVpnService : VpnService() {
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
-    override fun onRevoke() {
-        try { shutdown() } finally { stopSelf() }
+    private fun requestStop() {
+        if (stopping) return
+        stopping = true
+        state.value = "Отключение…"
+        worker.execute {
+            shutdown()
+            state.value = "Не подключено"
+            stopSelf()
+        }
     }
 
+    override fun onRevoke() { requestStop() }
+
     override fun onDestroy() {
-        try { shutdown() } finally { super.onDestroy() }
+        stopping = true
+        worker.execute {
+            shutdown()
+            if (state.value != "Ошибка запуска VPN") state.value = "Не подключено"
+        }
+        worker.shutdown()
+        super.onDestroy()
     }
 }
