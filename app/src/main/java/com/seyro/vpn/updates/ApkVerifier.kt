@@ -9,16 +9,7 @@ import java.security.MessageDigest
 object ApkVerifier {
     @Suppress("DEPRECATION")
     fun verify(context: Context, file: File, release: ReleaseInfo) {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(65536)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-        }
-        require(digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) } == release.sha256.lowercase()) { "SHA-256 APK не совпадает" }
+        verifyDigest(file, release.sha256)
         val pm = context.packageManager
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val installed = pm.getPackageInfo(context.packageName, flags)
@@ -31,5 +22,17 @@ object ApkVerifier {
         val newSigners = if (Build.VERSION.SDK_INT >= 28) candidate.signingInfo?.apkContentsSigners else candidate.signatures
         require(!oldSigners.isNullOrEmpty() && !newSigners.isNullOrEmpty()) { "Не удалось прочитать подпись APK" }
         require(oldSigners.toSet() == newSigners.toSet()) { "Подпись APK отличается от установленной версии. Требуется ручная установка официальной сборки после удаления старой." }
+    }
+    internal fun verifyDigest(file: File, expected: String) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        require(digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) } == expected.lowercase()) { "SHA-256 APK не совпадает" }
     }
 }
