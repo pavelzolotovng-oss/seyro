@@ -52,12 +52,16 @@ class MainActivity : ComponentActivity() {
    runOnUiThread {
     busy = false
     result.onSuccess { apk = it; status = "Обновление готово к установке" }
-    result.onFailure { status = "Ошибка загрузки или проверки APK" }
+    result.onFailure { status = "Ошибка обновления: " + (it.message ?: it.javaClass.simpleName) }
    }
   }.start()
  }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
+  val installedInfo = packageManager.getPackageInfo(packageName, 0)
+  @Suppress("DEPRECATION")
+  val installedCode = if (Build.VERSION.SDK_INT >= 28) installedInfo.longVersionCode else installedInfo.versionCode.toLong()
+  val installedVersion = installedInfo.versionName ?: "—"
   setContent {
    val prefs = remember { getSharedPreferences("vpn_settings", MODE_PRIVATE) }
    var theme by remember { mutableStateOf(prefs.getString("theme", "Системная") ?: "Системная") }
@@ -120,12 +124,15 @@ class MainActivity : ComponentActivity() {
         }
         HorizontalDivider()
         Text("Обновления приложения")
+        Text("Текущая версия: $installedVersion")
+        Text("Номер сборки: $installedCode")
+        release?.let { Text("Доступная версия: ${it.versionName} (сборка ${it.versionCode})") }
         Text(status)
         Button(onClick = { checkUpdate() }, enabled = !busy) { Text("Проверить обновления") }
         if (release != null && apk == null) Button(onClick = { download() }, enabled = !busy) { Text("Скачать APK") }
         if (apk != null) Button(onClick = {
          val file = apk; val item = release
-         if (file != null && item != null) runCatching { ApkInstaller.request(this@MainActivity, file, item) }.onFailure { status = "Ошибка установки" }
+         if (file != null && item != null) runCatching { ApkInstaller.request(this@MainActivity, file, item) }.onFailure { status = "Ошибка установки: " + (it.message ?: it.javaClass.simpleName) }
         }) { Text("Установить обновление") }
        }
       }
