@@ -59,12 +59,15 @@ class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   setContent {
-   MaterialTheme {
+   val prefs = remember { getSharedPreferences("vpn_settings", MODE_PRIVATE) }
+   var theme by remember { mutableStateOf(prefs.getString("theme", "Системная") ?: "Системная") }
+   val dark = theme == "Тёмная" || (theme == "Системная" && androidx.compose.foundation.isSystemInDarkTheme())
+   MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
     var page by remember { mutableStateOf(0) }
     Scaffold(bottomBar = {
      NavigationBar {
       listOf("Главная", "Серверы", "Подписка", "Настройки").forEachIndexed { i, name ->
-       NavigationBarItem(selected = page == i, onClick = { page = i }, icon = { Text(listOf("⌂","◎","◇","⚙")[i]) }, label = { Text(name) })
+       NavigationBarItem(selected = page == i || (page == 4 && i == 3), onClick = { page = i }, icon = { Text(listOf("⌂","◎","◇","⚙")[i]) }, label = { Text(name) })
       }
      }
     }) { padding ->
@@ -100,9 +103,21 @@ class MainActivity : ComponentActivity() {
         Button(onClick = { page = 2 }) { Text("Управление подпиской") }
        }
        2 -> SubscriptionScreen(this@MainActivity)
+       4 -> {
+        TextButton(onClick = { page = 3 }) { Text("Назад к настройкам") }
+        AppRouting(this@MainActivity)
+       }
        3 -> {
         Text("Настройки", style = MaterialTheme.typography.titleLarge)
         VpnSettings(this@MainActivity)
+        TextButton(onClick = { page = 4 }) { Text("Исключения приложений") }
+        Text("Оформление", style = MaterialTheme.typography.titleLarge)
+        listOf("Системная", "Светлая", "Тёмная").forEach { option ->
+         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+          RadioButton(selected = theme == option, onClick = { theme = option; prefs.edit().putString("theme", option).apply() })
+          Text(option)
+         }
+        }
         HorizontalDivider()
         Text("Обновления приложения")
         Text(status)
