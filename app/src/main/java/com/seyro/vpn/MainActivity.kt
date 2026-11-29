@@ -21,6 +21,36 @@ object CoreEndpoints {
  const val SUBSCRIPTIONS = "https://sub.seyro.link"
 }
 class MainActivity : ComponentActivity() {
+ private var vpnMessage by mutableStateOf("")
+ private var permissionPending by mutableStateOf(false)
+ private val vpnPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+  permissionPending = false
+  if (result.resultCode == android.app.Activity.RESULT_OK) startSelectedVpn()
+  else vpnMessage = "Разрешение VPN не предоставлено"
+ }
+ private fun startSelectedVpn() {
+  try {
+   val link = requireNotNull(ServerStore(this).selected())
+   val config = XrayConfig.fromLink(link)
+   check(android.net.VpnService.prepare(this) == null)
+   startForegroundService(Intent(this, SeyroVpnService::class.java)
+    .setAction(SeyroVpnService.START).putExtra(SeyroVpnService.CONFIG, config))
+   vpnMessage = ""
+  } catch (failure: Exception) {
+   vpnMessage = "Не удалось запустить VPN: проверьте профиль сервера и разрешение"
+  }
+ }
+ private fun requestVpn() {
+  if (permissionPending) return
+  try {
+   val request = android.net.VpnService.prepare(this)
+   if (request == null) startSelectedVpn()
+   else { permissionPending = true; vpnPermission.launch(request) }
+  } catch (failure: Exception) {
+   permissionPending = false
+   vpnMessage = "Не удалось запросить разрешение VPN"
+  }
+ }
  private var coreVersion by mutableStateOf("Проверка ядра…")
  private var status by mutableStateOf("Проверка не выполнена")
  private var busy by mutableStateOf(false)
@@ -78,6 +108,8 @@ class MainActivity : ComponentActivity() {
   val installedVersion = installedInfo.versionName ?: "—"
   setContent {
    val prefs = remember { getSharedPreferences("vpn_settings", MODE_PRIVATE) }
+   val vpnState by SeyroVpnService.state.collectAsState()
+   val active = vpnState == "Подключение…" || vpnState == "Ядро запущено"
    val store = remember { ServerStore(this@MainActivity) }
    val subscriptionPrefs = remember { getSharedPreferences("subscription", MODE_PRIVATE) }
    var servers by remember { mutableStateOf(store.servers()) }
@@ -108,9 +140,19 @@ class MainActivity : ComponentActivity() {
        0 -> {
         Card(Modifier.fillMaxWidth()) {
          Column(Modifier.padding(24.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-          Text("Не подключено", style = MaterialTheme.typography.headlineSmall)
-          Button(onClick = {}, enabled = false, modifier = Modifier.size(144.dp), shape = androidx.compose.foundation.shape.CircleShape) { Text("Подключить") }
-          Text("VPN-ядро в разработке")
+          Text(vpnState, style = MaterialTheme.typography.headlineSmall)
+          Button(onClick = {
+           if (active) {
+            runCatching { startService(Intent(this@MainActivity, SeyroVpnService::class.java).setAction(SeyroVpnService.STOP)) }
+             .onFailure { vpnMessage = "Не удалось остановить VPN" }
+           } else requestVpn()
+          }, enabled = !permissionPending && vpnState != "Отключение…" && (active || selected != null),
+           modifier = Modifier.size(144.dp), shape = androidx.compose.foundation.shape.CircleShape) {
+           Text(if (active) "Отключить" else "Подключить")
+          }
+          if (vpnMessage.isNotEmpty()) Text(vpnMessage)
+          if (selected == null) Text("Выберите сервер из подписки")
+          if (vpnState == "Ядро запущено") Text("Прохождение трафика не проверено")
          }
         }
         OutlinedCard(Modifier.fillMaxWidth()) {
@@ -132,7 +174,7 @@ class MainActivity : ComponentActivity() {
         if (servers.isEmpty()) Text("Нет загруженных серверов")
         servers.forEach { link ->
          Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-          RadioButton(selected = selected == link, onClick = { store.select(link) })
+          RadioButton(selected = selected == link, enabled = !active && vpnState != "Отключение…" && !permissionPending, onClick = { store.select(link) })
           Text(ServerStore.label(link))
          }
         }
