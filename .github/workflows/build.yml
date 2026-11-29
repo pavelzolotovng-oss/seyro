@@ -55,6 +55,13 @@ jobs:
           test "$(wc -l < "$RUNNER_TEMP/aar-list")" -eq 1
           mkdir -p app/libs
           cp "$(cat "$RUNNER_TEMP/aar-list")" app/libs/libxray.aar
+      - name: Prepare pinned GeoIP and GeoSite
+        run: |
+          mkdir -p app/src/main/assets/geo
+          curl --fail --location --retry 3 -o app/src/main/assets/geo/geoip.dat https://github.com/v2fly/geoip/releases/download/202611080027/geoip.dat
+          curl --fail --location --retry 3 -o app/src/main/assets/geo/geosite.dat https://github.com/v2fly/domain-list-community/releases/download/20261129021924/dlc.dat
+          echo "eedb24b3b9fcba27e06b92c0428dab90d9496083091ae4cf39e11387fd99d0e2  app/src/main/assets/geo/geoip.dat" | sha256sum --check
+          echo "b48730b86bba8e04b62a89f9a91cc31f58224d6e9f54c0f957fb726b6c0d9a43  app/src/main/assets/geo/geosite.dat" | sha256sum --check
       - name: Build APK
         run: |
           test -n "$SEYRO_KEYSTORE"
