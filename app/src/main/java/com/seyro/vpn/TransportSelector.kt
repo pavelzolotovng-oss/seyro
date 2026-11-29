@@ -4,6 +4,16 @@ import org.json.JSONObject
 
 object TransportSelector {
     data class Candidate(val link: String, val config: String, val transport: String)
+    fun fallback(primary: Candidate, links: List<String>, preference: String, mtu: Int,
+                 bypassRu: Boolean, bypassLan: Boolean): Candidate? {
+        if (preference != "Авто") return null
+        val alternate = when (primary.transport) {
+            "tcp" -> "Reality XHTTP"
+            "xhttp" -> "Reality TCP"
+            else -> return null
+        }
+        return choose(primary.link, links, alternate, mtu, bypassRu, bypassLan)
+    }
     fun choose(selected: String, links: List<String>, preference: String, mtu: Int,
                bypassRu: Boolean, bypassLan: Boolean): Candidate? {
         val wanted = when (preference) {
