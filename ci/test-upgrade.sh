@@ -4,6 +4,12 @@ mkdir -p emulator-results
 trap 'adb logcat -d > emulator-results/logcat.txt || true' EXIT
 runner=com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner
 test_class=com.seyro.vpn.updates.UpgradeTest
+# Isolate test fixtures from any preinstalled candidate on the CI emulator.
+for package in com.seyro.vpn.test com.seyro.vpn; do
+  if adb shell pm path "$package" | grep -q '^package:'; then
+    adb uninstall "$package"
+  fi
+done
 adb install baseline.apk
 adb install -t upgrade-test.apk
 adb shell am instrument -w -e class "$test_class#seed" "$runner" | tee emulator-results/seed.txt
