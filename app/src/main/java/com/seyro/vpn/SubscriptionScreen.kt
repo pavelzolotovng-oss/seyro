@@ -78,16 +78,7 @@ fun SubscriptionScreen(context: Context) {
     if (expiry != null) Text(if (expiry * 1000 <= System.currentTimeMillis()) "Срок истёк" else "Осталось дней: " + kotlin.math.ceil((expiry * 1000 - System.currentTimeMillis()) / 86400000.0).toLong())
     HorizontalDivider()
     Text("Трафик", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-     Column(Modifier.weight(1f)) {
-      Text("↓ Загрузка", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(download?.let { gb(it.toDouble()) } ?: "—", style = MaterialTheme.typography.titleMedium)
-     }
-     Column(Modifier.weight(1f)) {
-      Text("↑ Отдача", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(upload?.let { gb(it.toDouble()) } ?: "—", style = MaterialTheme.typography.titleMedium)
-     }
-    }
+    if (upload != null && download != null) Text("Использовано: " + gb(upload.toDouble() + download.toDouble()))
     Text("Лимит: " + (total?.let { if (it == 0L) "Безлимит" else gb(it.toDouble()) } ?: "Нет данных"))
     if (upload != null && download != null && total != null && total > 0L) {
      val used = upload.toDouble() + download.toDouble()
