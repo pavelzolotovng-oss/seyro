@@ -73,13 +73,20 @@ class SeyroVpnService : VpnService() {
             require(mtu in listOf(1280, 1400, 1500))
             val dns = intent.getStringExtra(DNS) ?: "1.1.1.1"
             require(dns in listOf("1.1.1.1", "8.8.8.8"))
+            val profileDns = root.optJSONObject("dns")?.optJSONArray("servers")
+            val dnsServers = (0 until (profileDns?.length() ?: 0)).mapNotNull { index ->
+                val entry = profileDns?.opt(index)
+                val address = if (entry is org.json.JSONObject) entry.optString("address") else entry as? String
+                address?.takeIf { android.net.InetAddresses.isNumericAddress(it) }
+            }.distinct().take(4).ifEmpty { listOf(dns) }
+            Diagnostics.detail(this, "DNS Android: " + dnsServers.joinToString(", "))
             val excluded = intent.getStringArrayListExtra(EXCLUDED).orEmpty()
             check(!XrayEngine.running())
             protector = SocketProtector(this).also { it.register() }
             tun.establish(mtu, {
                 addAddress("10.77.0.2", 30)
                 addRoute("0.0.0.0", 0)
-                addDnsServer(dns)
+                dnsServers.forEach { addDnsServer(it) }
                 for (pkg in excluded.distinct()) {
                     if (pkg == packageName) continue
                     try { addDisallowedApplication(pkg) }
