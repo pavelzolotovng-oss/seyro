@@ -40,10 +40,16 @@ class MainActivity : ComponentActivity() {
  private fun startSelectedVpn() {
   try {
    val link = requireNotNull(ServerStore(this).selected())
-   val config = XrayConfig.fromLink(link)
+   val prefs = getSharedPreferences("vpn_settings", MODE_PRIVATE)
+   val mtu = prefs.getString("mtu", "Авто")?.toIntOrNull()?.takeIf { it in listOf(1280, 1400, 1500) } ?: 1500
+   val dns = prefs.getString("dns", "Авто")?.takeIf { it in listOf("1.1.1.1", "8.8.8.8") } ?: "1.1.1.1"
+   val excluded = ArrayList(prefs.getStringSet("excluded_apps", emptySet()).orEmpty())
+   val config = XrayConfig.fromLink(link, mtu)
    check(android.net.VpnService.prepare(this) == null)
    startForegroundService(Intent(this, SeyroVpnService::class.java)
-    .setAction(SeyroVpnService.START).putExtra(SeyroVpnService.CONFIG, config))
+    .setAction(SeyroVpnService.START).putExtra(SeyroVpnService.CONFIG, config)
+    .putExtra(SeyroVpnService.MTU, mtu).putExtra(SeyroVpnService.DNS, dns)
+    .putStringArrayListExtra(SeyroVpnService.EXCLUDED, excluded))
    vpnMessage = ""
   } catch (failure: Exception) {
    vpnMessage = "Не удалось запустить VPN: проверьте профиль сервера и разрешение"
