@@ -20,6 +20,9 @@ class UpdateTest {
     @Test(expected = IllegalArgumentException::class) fun pathTraversal() { ReleaseChecker.parse(metadata(address = url.replace("seyro.apk", "../seyro.apk")), 20) }
     @Test(expected = IllegalArgumentException::class) fun invalidDigest() { ReleaseChecker.parse(metadata(digest = "bad"), 20) }
     @Test(expected = IllegalArgumentException::class) fun wrongVersionName() { ReleaseChecker.parse(metadata(name = "2.0.22-alpha"), 20) }
+    @Test(expected = IllegalArgumentException::class) fun fractionalVersion() { ReleaseChecker.parse(JSONObject(metadata()).put("versionCode", 21.5).toString(), 20) }
+    @Test(expected = IllegalArgumentException::class) fun stringVersion() { ReleaseChecker.parse(JSONObject(metadata()).put("versionCode", "21").toString(), 20) }
+    @Test(expected = IllegalArgumentException::class) fun wrongReleaseTag() { ReleaseChecker.parse(metadata(address = url.replace("alpha-21-", "alpha-22-")), 20) }
     @Test fun validDigest() {
         val file = File.createTempFile("seyro-test", ".apk")
         try {
