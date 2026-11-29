@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
    startForegroundService(Intent(this, SeyroVpnService::class.java)
     .setAction(SeyroVpnService.START).putExtra(SeyroVpnService.CONFIG, config)
     .putExtra(SeyroVpnService.FALLBACK, fallback?.config)
+    .putExtra(SeyroVpnService.RECONNECT, prefs.getBoolean("reconnect", true))
     .putExtra(SeyroVpnService.MTU, mtu).putExtra(SeyroVpnService.DNS, dns)
     .putStringArrayListExtra(SeyroVpnService.EXCLUDED, excluded))
    store.select(candidate.link)
