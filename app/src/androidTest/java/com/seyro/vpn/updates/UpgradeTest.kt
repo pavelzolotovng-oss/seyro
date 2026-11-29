@@ -11,11 +11,14 @@ class UpgradeTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val prefs = context.getSharedPreferences("vpn_settings", 0)
     private val subscription = context.getSharedPreferences("subscription", 0)
+    private fun hwid(): String = requireNotNull(android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ANDROID_ID)).also { check(it.isNotBlank()) }
     @Test fun seed() {
+        assertTrue(prefs.edit().putString("test_hwid_before_upgrade", hwid()).commit())
         assertTrue(prefs.edit().putString("theme", "Тёмная").putBoolean("bypass_ru", false).putStringSet("excluded_apps", setOf("com.example.test")).commit())
         assertTrue(subscription.edit().putString("url", "https://sub.seyro.link/test-fixture").commit())
     }
     @Test fun verifyUpgrade() {
+        assertTrue("Android ID changed after upgrade", prefs.getString("test_hwid_before_upgrade", null) == hwid())
         assertEquals("Тёмная", prefs.getString("theme", null))
         assertFalse(prefs.getBoolean("bypass_ru", true))
         assertEquals(setOf("com.example.test"), prefs.getStringSet("excluded_apps", emptySet()))
