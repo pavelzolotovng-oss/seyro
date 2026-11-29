@@ -30,10 +30,10 @@ fun SettingsCategory(title: String, content: @Composable ColumnScope.() -> Unit)
 }
 
 @Composable
-fun VpnSettings(context: Context, onAppRouting: () -> Unit) {
+fun VpnSettings(context: Context, onAppRouting: () -> Unit, onTransportChanged: () -> Unit = {}) {
  val prefs = remember { context.getSharedPreferences("vpn_settings", Context.MODE_PRIVATE) }
  SettingsCategory("Подключение") {
-  SettingChoice(prefs, "protocol", "Транспорт", listOf("Авто", "Reality TCP", "Reality XHTTP"))
+  SettingChoice(prefs, "protocol", "Транспорт", listOf("Авто", "Reality TCP", "Reality XHTTP"), onChanged = onTransportChanged)
   SettingSwitch(prefs, "reconnect", "Автопереподключение", true)
  }
  SettingsCategory("Сеть") {
@@ -47,11 +47,11 @@ fun VpnSettings(context: Context, onAppRouting: () -> Unit) {
   if (routingStatus.isNotBlank()) Text(routingStatus, style = MaterialTheme.typography.bodySmall)
   TextButton(onClick = onAppRouting) { Text("Исключения приложений") }
  }
- Text("Правила обхода применяются к новым соединениям. Для изменения MTU, DNS, транспорта и исключений приложений переподключите VPN.", style = MaterialTheme.typography.bodySmall)
+ Text("Правила обхода применяются к новым соединениям. Для изменения MTU, DNS и исключений приложений переподключите VPN.", style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
-private fun SettingChoice(prefs: android.content.SharedPreferences, key: String, label: String, options: List<String>) {
+private fun SettingChoice(prefs: android.content.SharedPreferences, key: String, label: String, options: List<String>, onChanged: () -> Unit = {}) {
  var value by remember { mutableStateOf(prefs.getString(key, options.first()) ?: options.first()) }
  var expanded by remember { mutableStateOf(false) }
  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -64,6 +64,7 @@ private fun SettingChoice(prefs: android.content.SharedPreferences, key: String,
       value = option
       prefs.edit().putString(key, option).apply()
       expanded = false
+      onChanged()
      })
     }
    }
