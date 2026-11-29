@@ -21,6 +21,7 @@ object CoreEndpoints {
  const val SUBSCRIPTIONS = "https://sub.seyro.link"
 }
 class MainActivity : ComponentActivity() {
+ private var coreVersion by mutableStateOf("Проверка ядра…")
  private var status by mutableStateOf("Проверка не выполнена")
  private var busy by mutableStateOf(false)
  private var progress by mutableStateOf<Float?>(null)
@@ -137,6 +138,9 @@ class MainActivity : ComponentActivity() {
          }
         }
         HorizontalDivider()
+        Text("Ядро Xray")
+        Text(coreVersion)
+        HorizontalDivider()
         Text("Обновления приложения")
         Text("Текущая версия: $installedVersion")
         Text("Номер сборки: $installedCode")
@@ -173,6 +177,10 @@ class MainActivity : ComponentActivity() {
     }
    }
   }
+  Thread {
+   val result = runCatching { XrayEngine.version() }
+   runOnUiThread { if (!isDestroyed) coreVersion = result.fold({ "Версия Xray: $it" }, { "Ядро недоступно" }) }
+  }.start()
   checkUpdate()
  }
 }
