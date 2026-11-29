@@ -59,7 +59,7 @@ fun SubscriptionScreen(context: Context) {
   }
  }
  Text("Подписка SEYRO", style = MaterialTheme.typography.titleLarge)
- Text(if (saved) "Ссылка сохранена" else "Подписка не добавлена")
+ if (!saved) Text("Добавьте подписку или зарегистрируйтесь", color = MaterialTheme.colorScheme.onSurfaceVariant)
  if (saved) {
   val fields = info.orEmpty().split(';').mapNotNull { part ->
    val pair = part.trim().split('=', limit = 2)
@@ -70,20 +70,31 @@ fun SubscriptionScreen(context: Context) {
   val total = fields["total"]
   val expiry = fields["expire"]?.takeIf { it in 1..253402300799L }
   fun gb(bytes: Double) = String.format(java.util.Locale.getDefault(), "%.2f ГБ", bytes / 1_000_000_000.0)
-  Card(Modifier.fillMaxWidth()) {
+  Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     val title = profileTitle?.let { SubscriptionMetadata.decode(it) }
     Text(title?.take(100)?.takeIf { it.isNotBlank() } ?: "Подписка SEYRO", style = MaterialTheme.typography.titleMedium)
     Text("Окончание: " + (expiry?.let { java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it * 1000)) } ?: "Нет данных"))
     if (expiry != null) Text(if (expiry * 1000 <= System.currentTimeMillis()) "Срок истёк" else "Осталось дней: " + kotlin.math.ceil((expiry * 1000 - System.currentTimeMillis()) / 86400000.0).toLong())
-    Text("Загрузка: " + (download?.let { gb(it.toDouble()) } ?: "Нет данных"))
-    Text("Отдача: " + (upload?.let { gb(it.toDouble()) } ?: "Нет данных"))
+    HorizontalDivider()
+    Text("Трафик", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+     Column(Modifier.weight(1f)) {
+      Text("↓ Загрузка", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(download?.let { gb(it.toDouble()) } ?: "—", style = MaterialTheme.typography.titleMedium)
+     }
+     Column(Modifier.weight(1f)) {
+      Text("↑ Отдача", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(upload?.let { gb(it.toDouble()) } ?: "—", style = MaterialTheme.typography.titleMedium)
+     }
+    }
     Text("Лимит: " + (total?.let { if (it == 0L) "Безлимит" else gb(it.toDouble()) } ?: "Нет данных"))
     if (upload != null && download != null && total != null && total > 0L) {
      val used = upload.toDouble() + download.toDouble()
      LinearProgressIndicator(progress = { (used / total).coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth())
      Text("Осталось: " + gb((total - used).coerceAtLeast(0.0)))
     }
+    HorizontalDivider()
     val announce = SubscriptionMetadata.decode(metadata.optString("announce"))
     if (announce.isNotBlank()) Text(announce)
     Text("Интервал обновления: " + SubscriptionMetadata.intervalMillis(metadata) / 3600000L + " ч")
@@ -93,6 +104,7 @@ fun SubscriptionScreen(context: Context) {
   }
  }
 
+ if (!saved) {
  OutlinedTextField(value = url, onValueChange = { url = it; message = ""; invalid = false },
   label = { Text("Ссылка подписки") }, singleLine = true, isError = invalid,
   visualTransformation = PasswordVisualTransformation(),
@@ -104,9 +116,10 @@ fun SubscriptionScreen(context: Context) {
   if (valid) {
    refresh(candidate)
   } else { invalid = true; message = "Введите HTTPS-ссылку подписки SEYRO." }
- }, enabled = url.isNotBlank() && !loading) { Text("Сохранить") }
- if (saved) Button(enabled = !loading, onClick = { prefs.getString("url", null)?.let { refresh(it) } }) { Text("Обновить подписку") }
- if (saved) OutlinedButton(enabled = !loading, onClick = { confirmRemove = true }) { Text("Удалить подписку") }
+ }, enabled = url.isNotBlank() && !loading, modifier = Modifier.fillMaxWidth()) { Text("Сохранить") }
+ }
+ if (saved) Button(modifier = Modifier.fillMaxWidth(), enabled = !loading, onClick = { prefs.getString("url", null)?.let { refresh(it) } }) { Text("Обновить подписку") }
+ 
  if (confirmRemove) AlertDialog(onDismissRequest = { confirmRemove = false },
   title = { Text("Удалить подписку?") },
   text = { Text("Сохранённая ссылка будет удалена с этого устройства.") },
@@ -132,5 +145,5 @@ fun SubscriptionScreen(context: Context) {
   runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/seyro_vpn_bot?start=hello"))) }
    .onFailure { message = "Не удалось открыть Telegram" }
  }, modifier = Modifier.fillMaxWidth()) { Text("Регистрация через Telegram") }
- Text("Список серверов доступен во вкладке «Серверы».", style = MaterialTheme.typography.bodySmall)
+ if (saved) TextButton(modifier = Modifier.fillMaxWidth(), enabled = !loading, onClick = { confirmRemove = true }) { Text("Удалить подписку", color = MaterialTheme.colorScheme.error) }
 }
