@@ -167,6 +167,8 @@ class SeyroVpnService : VpnService() {
                     }
                     if (!stopping) {
                         val status = if (reachable) "Подключено" else "VPN: нет ответа"
+                        if (reachable && connectedSince.value == 0L) connectedSince.value = android.os.SystemClock.elapsedRealtime()
+                        if (!reachable) connectedSince.value = 0L
                         if (state.value != status) {
                             Diagnostics.record(this, if (reachable) Diagnostics.Event.TRAFFIC_OK else Diagnostics.Event.TRAFFIC_FAIL)
                             state.value = status
@@ -215,6 +217,7 @@ class SeyroVpnService : VpnService() {
 
     private fun shutdown() {
         connectedSince.value = 0L
+        TunnelProbe.latencyMs.value = null
         networkCallback?.let { callback ->
             runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(callback) }
         }
