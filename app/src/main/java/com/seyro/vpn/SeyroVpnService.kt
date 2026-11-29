@@ -12,6 +12,22 @@ class SeyroVpnService : VpnService() {
     private val tun by lazy { TunController(this) }
     private var protector: SocketProtector? = null
     private var ownsCore = false
+    private val statsWorker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
+    private var statsTask: java.util.concurrent.ScheduledFuture<*>? = null
+    private var statsSampler: TrafficStats.Sampler? = null
+    private fun statsConfig(root: org.json.JSONObject, port: Int) {
+        root.put("api", org.json.JSONObject().put("tag", "seyro-stats").put("listen", "127.0.0.1:$port").put("services", org.json.JSONArray().put("StatsService")))
+        root.put("stats", org.json.JSONObject())
+        root.put("policy", org.json.JSONObject().put("system", org.json.JSONObject().put("statsOutboundUplink", true).put("statsOutboundDownlink", true)))
+    }
+    private fun startStats(port: Int) {
+        val sampler = TrafficStats.Sampler(port)
+        statsSampler = sampler
+        statsTask = statsWorker.scheduleWithFixedDelay({
+            val value = if (!stopping && state.value == "Подключено") runCatching { sampler.sample() }.getOrNull() else null
+            if (!stopping) TrafficStats.speed.value = value
+        }, 0, 1, java.util.concurrent.TimeUnit.SECONDS)
+    }
     private val worker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     @Volatile private var stopping = false
     private var monitor: java.util.concurrent.ScheduledFuture<*>? = null
@@ -69,6 +85,8 @@ class SeyroVpnService : VpnService() {
             val env = root.optJSONObject("env") ?: org.json.JSONObject()
             env.put("xray.location.asset", geo.absolutePath)
             root.put("env", env)
+            val statsPort = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
+            statsConfig(root, statsPort)
             val config = root.toString()
             val mtu = intent.getIntExtra(MTU, 1500)
             require(mtu in listOf(1280, 1400, 1500))
@@ -113,6 +131,7 @@ class SeyroVpnService : VpnService() {
                     Diagnostics.record(this, Diagnostics.Event.FALLBACK)
                     val replacement = org.json.JSONObject(alternate)
                     replacement.put("env", org.json.JSONObject(env.toString()))
+                    statsConfig(replacement, statsPort)
                     XrayEngine.stop()
                     if (!stopping) {
                         currentConfig = replacement.toString()
@@ -136,6 +155,7 @@ class SeyroVpnService : VpnService() {
                     if (!reachable) connectedSince.value = 0L
                     state.value = status
                     getSystemService(NotificationManager::class.java).notify(ID, notification(status))
+                    startStats(statsPort)
                     startMonitor(currentConfig, intent.getBooleanExtra(RECONNECT, true))
                 }
             }
@@ -216,6 +236,11 @@ class SeyroVpnService : VpnService() {
     }
 
     private fun shutdown() {
+        statsTask?.cancel(true)
+        statsTask = null
+        statsSampler?.close()
+        statsSampler = null
+        TrafficStats.speed.value = null
         connectedSince.value = 0L
         TunnelProbe.latencyMs.value = null
         networkCallback?.let { callback ->
@@ -256,6 +281,7 @@ class SeyroVpnService : VpnService() {
             if (state.value != "Ошибка запуска VPN") state.value = "Не подключено"
         }
         worker.shutdown()
+        statsWorker.shutdownNow()
         super.onDestroy()
     }
 }
