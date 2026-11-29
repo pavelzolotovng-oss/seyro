@@ -203,20 +203,17 @@ class MainActivity : ComponentActivity() {
        }
        3 -> {
         Text("Настройки", style = MaterialTheme.typography.titleLarge)
-        VpnSettings(this@MainActivity)
-        TextButton(onClick = { page = 4 }) { Text("Исключения приложений") }
-        Text("Оформление", style = MaterialTheme.typography.titleLarge)
+        VpnSettings(this@MainActivity, onAppRouting = { page = 4 })
+        SettingsCategory("Оформление") {
         listOf("Системная", "Светлая", "Тёмная").forEach { option ->
          Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
           RadioButton(selected = theme == option, onClick = { theme = option; prefs.edit().putString("theme", option).apply() })
           Text(option)
          }
         }
-        HorizontalDivider()
-        Text("Ядро Xray")
-        Text(coreVersion)
-        HorizontalDivider()
-        Text("Обновления приложения")
+        }
+        SettingsCategory("Ядро Xray") { Text(coreVersion) }
+        SettingsCategory("Обновления приложения") {
         Text("Текущая версия: $installedVersion")
         Text("Номер сборки: $installedCode")
         release?.let { Text("Доступная версия: ${it.versionName} (сборка ${it.versionCode})") }
@@ -246,6 +243,7 @@ class MainActivity : ComponentActivity() {
           }.start()
          }
         }) { Text("Установить обновление") }
+        }
        }
       }
      }
