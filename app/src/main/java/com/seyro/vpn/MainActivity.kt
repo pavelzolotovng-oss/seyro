@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
   setContent {
    val prefs = remember { getSharedPreferences("vpn_settings", MODE_PRIVATE) }
    val vpnState by SeyroVpnService.state.collectAsState()
+   val latencyMs by TunnelProbe.latencyMs.collectAsState()
    val connectedSince by SeyroVpnService.connectedSince.collectAsState()
    var elapsed by remember { mutableStateOf(0L) }
    LaunchedEffect(connectedSince) {
@@ -290,7 +291,7 @@ class MainActivity : ComponentActivity() {
           Text("Выбранный сервер", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Text(selected?.let { ServerStore.label(it) } ?: if (servers.isEmpty()) "Нет серверов" else "Не выбран", style = MaterialTheme.typography.titleLarge)
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-           Text("Задержка: — мс", style = MaterialTheme.typography.bodySmall)
+           Text("HTTPS: " + (if (vpnState == "Подключено") latencyMs?.let { "$it мс" } ?: "—" else "—"), style = MaterialTheme.typography.bodySmall)
            TextButton(onClick = { page = if (servers.isEmpty()) 2 else 1 }) { Text(if (servers.isEmpty()) "Добавить подписку" else "Выбрать сервер") }
           }
          }
