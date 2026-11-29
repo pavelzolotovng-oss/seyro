@@ -57,7 +57,7 @@ jobs:
           test -x "$tools_dir/apksigner"
           "$tools_dir/apksigner" verify --verbose --print-certs seyro.apk
           expected="$(keytool -exportcert -keystore "$SEYRO_KEYSTORE" -storepass "$SEYRO_STORE_PASSWORD" -alias "$SEYRO_KEY_ALIAS" | sha256sum | cut -d' ' -f1)"
-          actual="$("$tools_dir/apksigner" verify --print-certs seyro.apk | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')"
+          actual="$("$tools_dir/apksigner" verify --print-certs seyro.apk | awk '/^[[:space:]]*(Signer #1|V[0-9]+ Signer):? certificate SHA-256 digest:/ {print $NF}')"
           test -n "$expected"
           test "$expected" = "$actual"
           "$tools_dir/aapt" dump badging seyro.apk | grep -F "package: name='com.seyro.vpn' versionCode='$SEYRO_VERSION_CODE'"
