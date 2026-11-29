@@ -11,7 +11,19 @@ import androidx.compose.ui.unit.dp
 fun SettingsCategory(title: String, content: @Composable ColumnScope.() -> Unit) {
  OutlinedCard(Modifier.fillMaxWidth()) {
   Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-   Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+   val glyph = when(title) {
+    "Подключение" -> SeyroGlyph.POWER
+    "Сеть" -> SeyroGlyph.NETWORK
+    "Маршрутизация" -> SeyroGlyph.ROUTING
+    "Оформление" -> SeyroGlyph.PALETTE
+    "Ядро Xray" -> SeyroGlyph.CORE
+    "Обновления приложения" -> SeyroGlyph.UPDATE
+    else -> SeyroGlyph.SETTINGS
+   }
+   Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    SeyroIcon(glyph, tint = MaterialTheme.colorScheme.primary)
+    Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+   }
    content()
   }
  }
