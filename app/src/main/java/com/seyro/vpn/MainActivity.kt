@@ -249,28 +249,36 @@ class MainActivity : ComponentActivity() {
            phase
           } else if (vpnState == "Подключено") {
            val transition = rememberInfiniteTransition(label = "connected glow")
-           val phase by transition.animateFloat(0.55f, 0.78f, infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "soft glow")
+           val phase by transition.animateFloat(0.35f, 1f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "soft glow")
            phase
           } else 0.65f
           androidx.compose.animation.AnimatedVisibility(vpnState == "Подключение…" || vpnState == "Отключение…") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
           val mapColor = MaterialTheme.colorScheme.primary
+          val animated = moving || vpnState == "Подключено"
+          val sweep = if (animated) {
+           val transition = rememberInfiniteTransition(label = "map and ring motion")
+           val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(6500, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Restart), label = "travel")
+           phase
+          } else 0f
           Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
            Canvas(Modifier.fillMaxSize()) {
             val mapHeight = minOf(size.height, size.width * 0.52f)
             val top = (size.height - mapHeight) / 2f
             for (dot in worldDots) {
-             drawCircle(mapColor.copy(alpha = 0.23f + 0.06f * pulse), radius = 0.85.dp.toPx(), center = Offset(dot.x * size.width, top + dot.y * mapHeight))
+             val wave = if (animated) ((kotlin.math.cos((dot.x - sweep) * 2.0 * Math.PI) + 1.0) / 2.0).toFloat() else 0f
+             drawCircle(mapColor.copy(alpha = 0.18f + 0.30f * wave), radius = (0.85f + 0.25f * wave).dp.toPx(), center = Offset(dot.x * size.width, top + dot.y * mapHeight))
             }
             val radius = size.minDimension * 0.43f
-            drawCircle(Brush.radialGradient(listOf(indicator.copy(alpha = 0.32f * pulse), Color.Transparent), center, radius * 1.15f), radius * 1.15f)
+            drawCircle(Brush.radialGradient(listOf(indicator.copy(alpha = 0.48f * pulse), Color.Transparent), center, radius * 1.15f), radius * 1.15f)
             for (i in 0 until 60) {
              val angle = i * Math.PI / 30
              val x = kotlin.math.cos(angle).toFloat()
              val y = kotlin.math.sin(angle).toFloat()
              drawLine(indicator.copy(alpha = if (i % 5 == 0) 0.55f else 0.20f), Offset(center.x + x * radius, center.y + y * radius), Offset(center.x + x * (radius + 5.dp.toPx()), center.y + y * (radius + 5.dp.toPx())), 1.dp.toPx())
             }
-            drawCircle(indicator.copy(alpha = 0.24f * pulse), radius * 0.90f, style = Stroke(12.dp.toPx()))
+            drawCircle(indicator.copy(alpha = 0.40f * pulse), radius * 0.90f, style = Stroke(12.dp.toPx()))
             drawCircle(Brush.sweepGradient(listOf(indicator, indicator.copy(alpha = 0.25f), indicator), center), radius * 0.90f, style = Stroke(4.dp.toPx()))
+            if (animated) drawArc(indicator.copy(alpha = 0.95f), startAngle = sweep * 360f, sweepAngle = 48f, useCenter = false, topLeft = Offset(center.x - radius, center.y - radius), size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f), style = Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
            }
           Button(onClick = {
            if (active) {
@@ -279,7 +287,7 @@ class MainActivity : ComponentActivity() {
            } else if (selected == null) { page = if (servers.isEmpty()) 2 else 1 } else requestVpn()
           }, enabled = !permissionPending && vpnState != "Отключение…" ,
            interactionSource = interaction,
-           modifier = Modifier.size(136.dp).graphicsLayer { scaleX = scale; scaleY = scale }, shape = androidx.compose.foundation.shape.CircleShape,
+           modifier = Modifier.size(136.dp).graphicsLayer { val breathing = if (animated) 1f + 0.025f * pulse else 1f; scaleX = scale * breathing; scaleY = scale * breathing }, shape = androidx.compose.foundation.shape.CircleShape,
            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = indicator)) {
            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SeyroIcon(SeyroGlyph.POWER, Modifier.size(38.dp))
