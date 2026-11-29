@@ -83,9 +83,9 @@ fun SubscriptionScreen(context: Context) {
     if (upload != null && download != null && total != null && total > 0L) {
      val used = upload.toDouble() + download.toDouble()
      val fraction = (used / total).coerceIn(0.0, 1.0).toFloat()
-     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-      Text("Израсходовано", style = MaterialTheme.typography.labelMedium)
-      Text(String.format(java.util.Locale.getDefault(), "%.1f%%", used / total * 100), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+      Text("Израсходовано", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(String.format(java.util.Locale.getDefault(), "%.1f %%", used / total * 100), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false)
      }
      Surface(modifier = Modifier.fillMaxWidth().height(12.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)) {
       Box(Modifier.fillMaxSize()) {
