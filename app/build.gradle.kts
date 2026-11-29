@@ -24,6 +24,9 @@ android {
  kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+ implementation("io.grpc:grpc-okhttp:1.70.0")
+ implementation("io.grpc:grpc-stub:1.70.0")
+ implementation("com.google.protobuf:protobuf-javalite:3.25.5")
  implementation(files("libs/libxray.aar"))
  androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
  androidTestImplementation("androidx.test:runner:1.6.2")
