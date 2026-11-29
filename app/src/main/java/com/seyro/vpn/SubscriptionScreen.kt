@@ -139,8 +139,7 @@ fun SubscriptionScreen(context: Context) {
   dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Отмена") } })
  if (message.isNotEmpty()) Text(message)
  OutlinedButton(onClick = {
-  val link = prefs.getString("url", null)?.takeIf { SubscriptionClient.validUrl(it) }
-  val destination = SubscriptionMetadata.trustedUrl(metadata.optString("profile-web-page-url")) ?: link ?: "https://seyro.link/account.php"
+  val destination = SubscriptionMetadata.trustedUrl(metadata.optString("profile-web-page-url")) ?: "https://seyro.link/account.php"
   runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(destination))) }
    .onFailure { message = "Не удалось открыть личный кабинет" }
  }, modifier = Modifier.fillMaxWidth()) { Text(if (saved) "Личный кабинет" else "Зарегистрироваться") }
