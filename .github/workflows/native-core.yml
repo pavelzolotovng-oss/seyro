@@ -1,0 +1,38 @@
+name: Xray Android native verification
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-core.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download pinned upstream release
+        run: |
+          curl --fail --location --retry 3 --output libxray.zip https://github.com/XTLS/libXray/releases/download/v26.11.9/libxray-android.zip
+          echo '1b1aa12124a7112af983a6cea74c77f27aadc6b650acf3c5a57019619ba9fa48  libxray.zip' | sha256sum --check
+      - name: Inspect Android archive
+        run: |
+          unzip -t libxray.zip
+          mkdir native
+          unzip -q libxray.zip -d native
+          find native -type f | sort
+          find native -name '*.aar' -print > aar-list.txt
+          test "$(wc -l < aar-list.txt)" -eq 1
+          aar="$(cat aar-list.txt)"
+          unzip -t "$aar"
+          unzip -l "$aar" | tee aar-contents.txt
+          grep -E 'jni/arm64-v8a/[^ ]+\.so' aar-contents.txt
+          grep -E 'classes\.jar' aar-contents.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-libxray-android
+          path: |
+            native/**/*.aar
+            aar-contents.txt
+          if-no-files-found: error
