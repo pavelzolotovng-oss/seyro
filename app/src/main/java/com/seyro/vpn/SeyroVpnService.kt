@@ -21,6 +21,8 @@ class SeyroVpnService : VpnService() {
         const val STOP = "com.seyro.vpn.STOP"
         const val CONFIG = "xray_config"
         const val MTU = "mtu"
+        const val DNS = "dns"
+        const val EXCLUDED = "excluded_apps"
         private const val CHANNEL = "seyro_vpn"
         private const val ID = 42
     }
@@ -54,12 +56,21 @@ class SeyroVpnService : VpnService() {
             check(prepare(this) == null) { "VPN permission required" }
             val config = requireNotNull(intent.getStringExtra(CONFIG))
             val mtu = intent.getIntExtra(MTU, 1500)
+            require(mtu in listOf(1280, 1400, 1500))
+            val dns = intent.getStringExtra(DNS) ?: "1.1.1.1"
+            require(dns in listOf("1.1.1.1", "8.8.8.8"))
+            val excluded = intent.getStringArrayListExtra(EXCLUDED).orEmpty()
             check(!XrayEngine.running())
             protector = SocketProtector(this).also { it.register() }
             tun.establish(mtu, {
                 addAddress("10.77.0.2", 30)
                 addRoute("0.0.0.0", 0)
-                addDnsServer("1.1.1.1")
+                addDnsServer(dns)
+                for (pkg in excluded.distinct()) {
+                    if (pkg == packageName) continue
+                    try { addDisallowedApplication(pkg) }
+                    catch (_: android.content.pm.PackageManager.NameNotFoundException) { /* App removed since selection. */ }
+                }
                 addAddress("fd77::2", 64)
                 addRoute("::", 0)
             }) { fd ->
