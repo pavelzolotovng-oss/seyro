@@ -33,16 +33,22 @@ object ReleaseChecker {
                 output.toByteArray()
              }
             require(raw.size <= 65536)
-            val json = JSONObject(raw.toString(Charsets.UTF_8))
-            val code = json.getLong("versionCode")
-            if (code <= installedVersionCode) return null
-            val url = json.getString("apkUrl")
-            require(url.startsWith("https://github.com/pavelzolotovng-oss/seyro/releases/download/"))
-            val digest = json.getString("sha256").lowercase()
-            require(digest.matches(Regex("[0-9a-f]{64}")))
-            return ReleaseInfo(code, json.getString("versionName"), url, digest)
+            return parse(raw.toString(Charsets.UTF_8), installedVersionCode)
         } finally {
             connection.disconnect()
         }
+    }
+    internal fun parse(raw: String, installedVersionCode: Long): ReleaseInfo? {
+        val json = JSONObject(raw)
+        val code = json.getLong("versionCode")
+        require(code in 1..2100000000L) { "Некорректный номер сборки" }
+        if (code <= installedVersionCode) return null
+        val url = json.getString("apkUrl")
+        require(url.matches(Regex("https://github[.]com/pavelzolotovng-oss/seyro/releases/download/alpha-[0-9]+-[0-9]+/seyro[.]apk"))) { "Недопустимый адрес APK" }
+        val digest = json.getString("sha256").lowercase()
+        require(digest.matches(Regex("[0-9a-f]{64}"))) { "Некорректная SHA-256" }
+        val name = json.getString("versionName")
+        require(name == "2.0.$code-alpha") { "Некорректная версия" }
+        return ReleaseInfo(code, name, url, digest)
     }
 }
