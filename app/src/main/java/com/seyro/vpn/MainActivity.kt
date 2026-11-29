@@ -238,7 +238,7 @@ class MainActivity : ComponentActivity() {
         val indicator by animateColorAsState(targetColor, tween(260), label = "vpn color")
         val interaction = remember { MutableInteractionSource() }
         val pressed by interaction.collectIsPressedAsState()
-        val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium), label = "vpn press")
+        val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium), label = "vpn press")
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
          Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(vpnState, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
@@ -246,6 +246,10 @@ class MainActivity : ComponentActivity() {
           val pulse = if (moving) {
            val transition = rememberInfiniteTransition(label = "connection")
            val phase by transition.animateFloat(0.25f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
+           phase
+          } else if (vpnState == "Подключено") {
+           val transition = rememberInfiniteTransition(label = "connected glow")
+           val phase by transition.animateFloat(0.55f, 0.78f, infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "soft glow")
            phase
           } else 0.65f
           androidx.compose.animation.AnimatedVisibility(vpnState == "Подключение…" || vpnState == "Отключение…") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -255,7 +259,7 @@ class MainActivity : ComponentActivity() {
             val mapHeight = minOf(size.height, size.width * 0.52f)
             val top = (size.height - mapHeight) / 2f
             for (dot in worldDots) {
-             drawCircle(mapColor.copy(alpha = 0.27f), radius = 0.85.dp.toPx(), center = Offset(dot.x * size.width, top + dot.y * mapHeight))
+             drawCircle(mapColor.copy(alpha = 0.23f + 0.06f * pulse), radius = 0.85.dp.toPx(), center = Offset(dot.x * size.width, top + dot.y * mapHeight))
             }
             val radius = size.minDimension * 0.43f
             drawCircle(Brush.radialGradient(listOf(indicator.copy(alpha = 0.32f * pulse), Color.Transparent), center, radius * 1.15f), radius * 1.15f)
