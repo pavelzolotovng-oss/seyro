@@ -21,6 +21,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import com.seyro.vpn.updates.*
 import java.io.File
@@ -144,11 +147,11 @@ class MainActivity : ComponentActivity() {
    }
    var theme by remember { mutableStateOf(prefs.getString("theme", "Системная") ?: "Системная") }
    val dark = theme == "Тёмная" || (theme == "Системная" && androidx.compose.foundation.isSystemInDarkTheme())
-   MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+   MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFF72DFC8), onPrimary = Color(0xFF00382F), background = Color(0xFF10191D), surface = Color(0xFF152328), surfaceVariant = Color(0xFF203238), onSurface = Color(0xFFE5F1F0), onSurfaceVariant = Color(0xFFB4C8C8), secondaryContainer = Color(0xFF244840)) else lightColorScheme(primary = Color(0xFF00796B), onPrimary = Color.White, background = Color(0xFFF4F8F8), surface = Color.White, surfaceVariant = Color(0xFFE4F0EE), onSurface = Color(0xFF142D32), onSurfaceVariant = Color(0xFF486064), secondaryContainer = Color(0xFFCDEBE4))) {
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     androidx.activity.compose.BackHandler(enabled = page != 0) { page = if (page == 4) 3 else 0 }
     Scaffold(bottomBar = {
-     NavigationBar {
+     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
       listOf("Главная", "Серверы", "Подписка", "Настройки").forEachIndexed { i, name ->
        NavigationBarItem(selected = page == i || (page == 4 && i == 3), onClick = { page = i }, icon = { SeyroIcon(listOf(SeyroGlyph.HOME, SeyroGlyph.SERVERS, SeyroGlyph.SUBSCRIPTION, SeyroGlyph.SETTINGS)[i]) }, label = { Text(name) })
       }
@@ -157,9 +160,16 @@ class MainActivity : ComponentActivity() {
      AnimatedContent(targetState = page, modifier = Modifier.fillMaxSize().padding(padding),
       transitionSpec = { fadeIn(tween(180, delayMillis = 90)) togetherWith fadeOut(tween(90)) },
       label = "screen") { screen ->
-     Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
       when(screen) {
        0 -> {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+         Column {
+          Text("SEYRO", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+          Text("VPN", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+         }
+         TextButton(onClick = { page = 3 }) { SeyroIcon(SeyroGlyph.SETTINGS) }
+        }
         val targetColor = when (vpnState) {
          "Ядро запущено" -> androidx.compose.ui.graphics.Color(0xFF16834B)
          "Подключение…", "Отключение…" -> MaterialTheme.colorScheme.tertiary
@@ -170,7 +180,7 @@ class MainActivity : ComponentActivity() {
         val interaction = remember { MutableInteractionSource() }
         val pressed by interaction.collectIsPressedAsState()
         val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium), label = "vpn press")
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
          Column(Modifier.padding(24.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
           Text(vpnState, color = indicator, style = MaterialTheme.typography.headlineSmall)
           androidx.compose.animation.AnimatedVisibility(vpnState == "Подключение…" || vpnState == "Отключение…") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -178,10 +188,10 @@ class MainActivity : ComponentActivity() {
            if (active) {
             runCatching { startService(Intent(this@MainActivity, SeyroVpnService::class.java).setAction(SeyroVpnService.STOP)) }
              .onFailure { vpnMessage = "Не удалось остановить VPN" }
-           } else requestVpn()
-          }, enabled = !permissionPending && vpnState != "Отключение…" && (active || selected != null),
+           } else if (selected == null) { page = if (servers.isEmpty()) 2 else 1 } else requestVpn()
+          }, enabled = !permissionPending && vpnState != "Отключение…" ,
            interactionSource = interaction,
-           modifier = Modifier.size(168.dp).graphicsLayer { scaleX = scale; scaleY = scale }, shape = androidx.compose.foundation.shape.CircleShape,
+           modifier = Modifier.size(148.dp).graphicsLayer { scaleX = scale; scaleY = scale }, shape = androidx.compose.foundation.shape.CircleShape,
            colors = ButtonDefaults.buttonColors(containerColor = indicator, contentColor = if (vpnState == "Ядро запущено") androidx.compose.ui.graphics.Color.White else when (vpnState) {
             "Подключение…", "Отключение…" -> MaterialTheme.colorScheme.onTertiary
             "Ошибка запуска VPN" -> MaterialTheme.colorScheme.onError
@@ -189,29 +199,34 @@ class MainActivity : ComponentActivity() {
            })) {
            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SeyroIcon(SeyroGlyph.POWER, Modifier.size(44.dp))
-            Text(if (active) "Отключить" else "Подключить")
+            Text(if (active) "Отключить" else if (selected == null) "Настроить" else "Подключить")
            }
           }
           if (vpnMessage.isNotEmpty()) Text(vpnMessage, color = MaterialTheme.colorScheme.error)
-          if (selected == null) Text("Выберите сервер из подписки")
+          if (selected == null) Text(if (servers.isEmpty()) "Добавьте подписку для подключения" else "Выберите сервер для подключения", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
           if (vpnState == "Ядро запущено") Text("Прохождение трафика не проверено")
          }
         }
         OutlinedCard(Modifier.fillMaxWidth()) {
          Column(Modifier.padding(16.dp)) {
           Text("Выбранный сервер", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          Text(selected?.let { ServerStore.label(it) } ?: "Не выбран", style = MaterialTheme.typography.titleLarge)
+          Text(selected?.let { ServerStore.label(it) } ?: if (servers.isEmpty()) "Нет серверов" else "Не выбран", style = MaterialTheme.typography.titleLarge)
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
            Text("Задержка: —", style = MaterialTheme.typography.bodySmall)
-           TextButton(onClick = { page = 1 }) { Text("Выбрать сервер") }
+           TextButton(onClick = { page = if (servers.isEmpty()) 2 else 1 }) { Text(if (servers.isEmpty()) "Добавить подписку" else "Выбрать сервер") }
           }
          }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-         Text("↓ — Мбит/с")
-         Text("↑ — Мбит/с")
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+           Column { Text("↓ Загрузка", style = MaterialTheme.typography.labelMedium); Text("— Мбит/с", style = MaterialTheme.typography.titleMedium) }
+           Column { Text("↑ Отдача", style = MaterialTheme.typography.labelMedium); Text("— Мбит/с", style = MaterialTheme.typography.titleMedium) }
+          }
+          HorizontalDivider()
+          Text("Время соединения: —", style = MaterialTheme.typography.bodyMedium)
+         }
         }
-        Text("Время соединения: —")
        }
        1 -> {
         Text("Серверы", style = MaterialTheme.typography.titleLarge)
