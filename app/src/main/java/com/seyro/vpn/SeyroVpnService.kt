@@ -15,8 +15,9 @@ class SeyroVpnService : VpnService() {
     private val worker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     @Volatile private var stopping = false
     private var monitor: java.util.concurrent.ScheduledFuture<*>? = null
-    private var failures = 0
-    private var lastRecovery = -120000L
+    private val recovery = RecoveryPolicy()
+    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+    private val networkCheckPending = java.util.concurrent.atomic.AtomicBoolean(false)
 
     companion object {
         val state = kotlinx.coroutines.flow.MutableStateFlow("Не подключено")
@@ -140,21 +141,18 @@ class SeyroVpnService : VpnService() {
 
     private fun startMonitor(config: String, reconnect: Boolean) {
         monitor?.cancel(false)
-        monitor = worker.scheduleWithFixedDelay({
+        val tick = Runnable {
             if (!stopping) {
                 try {
                     var reachable = XrayEngine.running() && TunnelProbe.check(this)
-                    failures = if (reachable) 0 else (failures + 1).coerceAtMost(2)
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    if (!reachable && reconnect && failures >= 2 && now - lastRecovery >= 120000 && !stopping) {
-                        lastRecovery = now
+                    if (recovery.shouldRetry(reachable, reconnect, stopping, android.os.SystemClock.elapsedRealtime())) {
                         Diagnostics.record(this, Diagnostics.Event.RECONNECT)
                         if (XrayEngine.running()) XrayEngine.stop()
                         if (!stopping) {
                             XrayEngine.startTun(config, tun.descriptor())
                             if (!stopping) reachable = TunnelProbe.check(this)
                         }
-                        failures = if (reachable) 0 else 2
+                        if (reachable) recovery.resetFailures()
                     }
                     if (!stopping) {
                         val status = if (reachable) "Подключено" else "VPN: нет ответа"
@@ -175,10 +173,40 @@ class SeyroVpnService : VpnService() {
                     }
                 }
             }
-        }, 30, 30, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        monitor = worker.scheduleWithFixedDelay(tick, 30, 30, java.util.concurrent.TimeUnit.SECONDS)
+        val manager = getSystemService(android.net.ConnectivityManager::class.java)
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            private fun changed() {
+                if (stopping || !networkCheckPending.compareAndSet(false, true)) return
+                try {
+                    worker.schedule({
+                        networkCheckPending.set(false)
+                        if (!stopping) tick.run()
+                    }, 3, java.util.concurrent.TimeUnit.SECONDS)
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    networkCheckPending.set(false)
+                }
+            }
+            override fun onAvailable(network: android.net.Network) = changed()
+            override fun onLost(network: android.net.Network) = changed()
+        }
+        val request = android.net.NetworkRequest.Builder()
+            .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
+        try {
+            manager.registerNetworkCallback(request, callback)
+            networkCallback = callback
+        } catch (_: Exception) {
+            Log.w("SeyroVpnService", "Network callback unavailable; periodic monitoring retained")
+        }
     }
 
     private fun shutdown() {
+        networkCallback?.let { callback ->
+            runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(callback) }
+        }
+        networkCallback = null
         monitor?.cancel(false)
         monitor = null
         if (ownsCore) {
