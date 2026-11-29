@@ -20,6 +20,7 @@ class SeyroVpnService : VpnService() {
     private val networkCheckPending = java.util.concurrent.atomic.AtomicBoolean(false)
 
     companion object {
+        val connectedSince = kotlinx.coroutines.flow.MutableStateFlow(0L)
         val state = kotlinx.coroutines.flow.MutableStateFlow("Не подключено")
         const val START = "com.seyro.vpn.START"
         const val STOP = "com.seyro.vpn.STOP"
@@ -131,6 +132,8 @@ class SeyroVpnService : VpnService() {
                 if (!stopping) {
                     val status = if (reachable) "Подключено" else "VPN: нет ответа"
                     Diagnostics.record(this, if (reachable) Diagnostics.Event.TRAFFIC_OK else Diagnostics.Event.TRAFFIC_FAIL)
+                    if (reachable && connectedSince.value == 0L) connectedSince.value = android.os.SystemClock.elapsedRealtime()
+                    if (!reachable) connectedSince.value = 0L
                     state.value = status
                     getSystemService(NotificationManager::class.java).notify(ID, notification(status))
                     startMonitor(currentConfig, intent.getBooleanExtra(RECONNECT, true))
@@ -211,6 +214,7 @@ class SeyroVpnService : VpnService() {
     }
 
     private fun shutdown() {
+        connectedSince.value = 0L
         networkCallback?.let { callback ->
             runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(callback) }
         }
