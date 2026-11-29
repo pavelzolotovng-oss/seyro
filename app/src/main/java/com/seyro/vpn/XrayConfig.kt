@@ -45,7 +45,7 @@ object XrayConfig {
         val rules = JSONArray()
         if (bypassLan) rules.put(obj("type" to "field", "ip" to JSONArray().put("geoip:private"), "outboundTag" to "direct"))
         if (bypassRu) {
-            rules.put(obj("type" to "field", "domain" to JSONArray().put("domain:ru").put("domain:рф").put("domain:xn--p1ai").put("geosite:ru"), "outboundTag" to "direct"))
+            rules.put(obj("type" to "field", "domain" to JSONArray().put("domain:ru").put("domain:рф").put("domain:xn--p1ai").put("geosite:category-ru"), "outboundTag" to "direct"))
             rules.put(obj("type" to "field", "ip" to JSONArray().put("geoip:ru"), "outboundTag" to "direct"))
         }
         return obj("routing" to obj("domainStrategy" to "IPIfNonMatch", "rules" to rules), "log" to obj("loglevel" to "warning"),
