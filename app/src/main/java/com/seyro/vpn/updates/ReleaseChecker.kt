@@ -6,6 +6,8 @@ import javax.net.ssl.HttpsURLConnection
 
 data class ReleaseInfo(val versionCode: Long, val versionName: String, val apkUrl: String, val sha256: String)
 
+class UpdateChannelUnavailable : IllegalStateException("Канал подписанных обновлений ещё не опубликован")
+
 object ReleaseChecker {
     private const val ENDPOINT = "https://github.com/pavelzolotovng-oss/seyro/releases/download/seyro-alpha/version.json"
 
@@ -15,6 +17,7 @@ object ReleaseChecker {
         connection.connectTimeout = 10000
         connection.readTimeout = 15000
         try {
+            if (connection.responseCode == 404) throw UpdateChannelUnavailable()
             check(connection.responseCode == 200) { "GitHub HTTP " + connection.responseCode }
             val raw = connection.inputStream.use { input ->
                 val output = java.io.ByteArrayOutputStream()
