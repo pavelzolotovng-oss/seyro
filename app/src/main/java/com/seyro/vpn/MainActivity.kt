@@ -190,6 +190,8 @@ class MainActivity : ComponentActivity() {
    val subscriptionPrefs = remember { getSharedPreferences("subscription", MODE_PRIVATE) }
    var servers by remember { mutableStateOf(store.servers()) }
    var selected by remember { mutableStateOf(store.selected()) }
+   var serverChecks by remember { mutableStateOf<Map<String, Long?>>(emptyMap()) }
+   var checkingServers by remember { mutableStateOf(false) }
    DisposableEffect(subscriptionPrefs) {
     val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
      servers = store.servers()
@@ -306,45 +308,62 @@ class MainActivity : ComponentActivity() {
         }
        }
        1 -> {
-        Text("Серверы", style = MaterialTheme.typography.titleLarge)
-        if (servers.isEmpty()) Text("Нет загруженных серверов")
-        val reachability = remember { mutableStateMapOf<String, Long>() }
-        LaunchedEffect(servers, vpnState) {
-         while (true) {
-          for (link in servers) {
-           reachability[link] = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-             val config = org.json.JSONObject(XrayConfig.fromLink(link, 1500, false, false))
-             val endpoint = config.getJSONArray("outbounds").getJSONObject(0).getJSONObject("settings").getJSONArray("vnext").getJSONObject(0)
-             val manager = getSystemService(android.net.ConnectivityManager::class.java)
-             val network = manager.allNetworks.firstOrNull { n ->
-              manager.getNetworkCapabilities(n)?.let { it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN) && it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) } == true
-             } ?: error("No physical network")
-             val address = network.getAllByName(endpoint.getString("address")).first()
-             network.socketFactory.createSocket().use { socket ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+         Text("Серверы", style = MaterialTheme.typography.titleLarge)
+         IconButton(enabled = !checkingServers && servers.isNotEmpty(), onClick = {
+          checkingServers = true
+          val snapshot = servers.toList()
+          serverChecks = emptyMap()
+          Thread {
+           val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+           try {
+            val results = snapshot.map { link -> link to pool.submit<Long?> {
+             runCatching {
+              val endpoint = if (link.trimStart().startsWith("{")) {
+               val outs = org.json.JSONObject(link).getJSONArray("outbounds")
+               val out = (0 until outs.length()).map { outs.getJSONObject(it) }.first { it.optString("protocol") == "vless" }
+               val node = out.getJSONObject("settings").getJSONArray("vnext").getJSONObject(0)
+               node.getString("address") to node.getInt("port")
+              } else {
+               val uri = java.net.URI(link)
+               requireNotNull(uri.host) to uri.port
+              }
+              val address = java.net.InetSocketAddress(endpoint.first, endpoint.second)
               val start = android.os.SystemClock.elapsedRealtime()
-              socket.connect(java.net.InetSocketAddress(address, endpoint.getInt("port")), 2500)
+              java.net.Socket().use { socket -> socket.connect(address, 3000) }
               (android.os.SystemClock.elapsedRealtime() - start).coerceAtLeast(1L)
-             }
-            }.getOrDefault(-1L)
+             }.getOrNull()
+            } }
+            for ((link, result) in results) {
+             val value = runCatching { result.get() }.getOrNull()
+             runOnUiThread { serverChecks = serverChecks + (link to value) }
+            }
+           } finally {
+            pool.shutdownNow()
+            runOnUiThread { checkingServers = false }
            }
-          }
-          kotlinx.coroutines.delay(30000)
+          }.start()
+         }) {
+          if (checkingServers) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+          else Text("↻", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
          }
         }
+        if (servers.isEmpty()) Text("Нет загруженных серверов")
         servers.forEach { link ->
-         val ping = reachability[link]
-         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
           RadioButton(selected = selected == link, enabled = !active && vpnState != "Отключение…" && !permissionPending, onClick = { store.select(link) })
           Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
            Text(ServerStore.label(link))
+           val delay = serverChecks[link]
+           val checked = serverChecks.containsKey(link)
            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(when { selected == link && vpnState == "Подключено" -> "● Подключено"; ping == null -> "Проверка…"; ping > 0 -> "● Доступен"; else -> "● Недоступен" }, style = MaterialTheme.typography.labelSmall, color = when { selected == link && vpnState == "Подключено" || ping != null && ping > 0 -> Color(0xFF20D990); ping == -1L -> MaterialTheme.colorScheme.error; else -> MaterialTheme.colorScheme.onSurfaceVariant })
-            Text(if (ping != null && ping > 0) "$ping мс" else "—", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (!checked) { if (checkingServers) "Проверка…" else "Не проверен" } else if (delay != null) "● TCP доступен" else "● Нет ответа", style = MaterialTheme.typography.labelSmall, color = if (!checked) MaterialTheme.colorScheme.onSurfaceVariant else if (delay != null) Color(0xFF20B980) else MaterialTheme.colorScheme.error)
+            Text(delay?.let { "$it мс" } ?: "—", style = MaterialTheme.typography.labelMedium)
            }
           }
          }
         }
+        if (servers.isNotEmpty()) Text("Задержка TCP до сервера", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
        }
        2 -> SubscriptionScreen(this@MainActivity)
        5 -> {
