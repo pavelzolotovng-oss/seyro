@@ -18,7 +18,7 @@ if grep -Fxq version.json "$RUNNER_TEMP/channel-assets"; then
     printf '%s  baseline.apk\n' "${hash,,}" | sha256sum -c -
     tools_dir="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
     "$tools_dir/apksigner" verify baseline.apk
-    signer() { "$tools_dir/apksigner" verify --print-certs "$1" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}'; }
+    signer() { "$tools_dir/apksigner" verify --print-certs "$1" | awk '/^[[:space:]]*(Signer #1|V[0-9]+ Signer):? certificate SHA-256 digest:/ {print $NF}'; }
     old="$(signer baseline.apk)"
     new="$(signer seyro.apk)"
     test -n "$old" && test "$old" = "$new"
