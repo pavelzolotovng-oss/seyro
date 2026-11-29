@@ -1,16 +1,23 @@
 import re
+import sys
 import subprocess
 import time
 import xml.etree.ElementTree as ET
 
 PACKAGES = {"com.google.android.packageinstaller", "com.android.packageinstaller"}
+expected = sys.argv[1]
 for _ in range(30):
+    package = subprocess.check_output(["adb", "shell", "dumpsys", "package", "com.seyro.vpn"], text=True)
+    if re.search(r"\bversionCode=" + re.escape(expected) + r"\b", package):
+        print("Expected version already installed")
+        raise SystemExit(0)
     subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/seyro-ui.xml"], check=True)
     xml = subprocess.check_output(["adb", "shell", "cat", "/sdcard/seyro-ui.xml"])
     root = ET.fromstring(xml)
+    ET.ElementTree(root).write("emulator-results/installer-window.xml", encoding="utf-8")
     for node in root.iter("node"):
         if (node.get("package") in PACKAGES
-                and node.get("text", "").strip().lower() in {"update", "install", "обновить", "установить"}
+                and (node.get("text", "").strip().lower() in {"update", "install", "обновить", "установить"} or node.get("resource-id", "").endswith(":id/install_button"))
                 and node.get("enabled") == "true"):
             coords = list(map(int, re.findall(r"\d+", node.get("bounds", ""))))
             if len(coords) != 4:
