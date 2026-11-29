@@ -75,6 +75,13 @@ jobs:
         run: bash ci/prepare-baseline.sh
       - name: Build upgrade test fixtures
         run: |
+          if grep -q '^published baseline ' emulator-results/baseline.txt; then
+            code="$(awk '/^published baseline / {print $3}' emulator-results/baseline.txt)"
+            if [ "$code" -gt 1 ]; then
+              SEYRO_VERSION_CODE="$((code - 1))" gradle --no-daemon :app:assembleRelease
+              cp app/build/outputs/apk/release/app-release.apk ui-baseline.apk
+            fi
+          fi
           gradle --no-daemon :app:assembleReleaseAndroidTest
           cp app/build/outputs/apk/androidTest/release/app-release-androidTest.apk upgrade-test.apk
       - name: Enable KVM
@@ -89,7 +96,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: bash ci/test-upgrade.sh
+          script: bash ci/test-upgrade.sh && bash ci/test-update-ui.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
