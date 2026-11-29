@@ -96,7 +96,10 @@ fun SubscriptionScreen(context: Context) {
     }
     HorizontalDivider()
     val announce = SubscriptionMetadata.decode(metadata.optString("announce"))
-    if (announce.isNotBlank()) Text(announce)
+    if (announce.isNotBlank()) {
+     val greeting = announce.replace(Regex("(?i)\\s*[,.;—-]?\\s*(?=ваш\\s+тариф)"), "\n").trim()
+     Text(greeting, style = MaterialTheme.typography.bodyMedium)
+    }
     Text("Интервал обновления: " + SubscriptionMetadata.intervalMillis(metadata) / 3600000L + " ч")
     Text("Профилей: $count")
     if (updated > 0L) Text("Обновлено: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(updated)))
