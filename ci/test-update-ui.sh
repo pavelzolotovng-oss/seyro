@@ -25,7 +25,7 @@ adb shell am instrument -w -e class com.seyro.vpn.updates.UpdateUiTest -e expect
 grep -F 'OK (1 test)' emulator-results/ui.txt
 
 # The target process is killed by package replacement, so confirm outside its instrumentation.
-python3 ci/confirm-installer.py | tee emulator-results/ui-confirm.txt
+python3 ci/confirm-installer.py "$code" | tee emulator-results/ui-confirm.txt
 for attempt in $(seq 1 60); do
   installed="$(adb shell dumpsys package com.seyro.vpn | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | sed -n '1p' | tr -d '\r')"
   if [ "$installed" = "$code" ]; then break; fi
