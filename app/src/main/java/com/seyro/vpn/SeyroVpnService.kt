@@ -169,6 +169,8 @@ class SeyroVpnService : VpnService() {
                         val status = if (reachable) "Подключено" else "VPN: нет ответа"
                         if (reachable && connectedSince.value == 0L) connectedSince.value = android.os.SystemClock.elapsedRealtime()
                         if (!reachable) connectedSince.value = 0L
+                        if (reachable && connectedSince.value == 0L) connectedSince.value = android.os.SystemClock.elapsedRealtime()
+                        if (!reachable) connectedSince.value = 0L
                         if (state.value != status) {
                             Diagnostics.record(this, if (reachable) Diagnostics.Event.TRAFFIC_OK else Diagnostics.Event.TRAFFIC_FAIL)
                             state.value = status
