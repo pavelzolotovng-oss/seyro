@@ -368,8 +368,15 @@ class SeyroVpnService : VpnService() {
         monitor?.cancel(false)
         monitor = null
         if (ownsCore) {
-            runCatching { XrayEngine.stop() }
-                .onFailure { Log.e("SeyroVpnService", "Core stop failed") }
+            val stopped = runCatching {
+                if (XrayEngine.running()) XrayEngine.stop()
+                !XrayEngine.running()
+            }.getOrDefault(false)
+            if (!stopped) {
+                Diagnostics.detail(this, "Core stop failed; terminating VPN process")
+                android.os.Process.killProcess(android.os.Process.myPid())
+                return
+            }
             ownsCore = false
         }
         protector?.let { runCatching { it.resetDns() }.onFailure { Diagnostics.detail(this, "Native DNS reset failed") } }
