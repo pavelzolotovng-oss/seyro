@@ -69,11 +69,12 @@ jobs:
         with:
           name: seyro-apk
           path: seyro.apk
+      - name: Prepare published upgrade baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/prepare-baseline.sh
       - name: Build upgrade test fixtures
         run: |
-          test "$SEYRO_VERSION_CODE" -gt 1
-          SEYRO_VERSION_CODE="$((SEYRO_VERSION_CODE - 1))" gradle --no-daemon :app:assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk baseline.apk
           gradle --no-daemon :app:assembleReleaseAndroidTest
           cp app/build/outputs/apk/androidTest/release/app-release-androidTest.apk upgrade-test.apk
       - name: Enable KVM
