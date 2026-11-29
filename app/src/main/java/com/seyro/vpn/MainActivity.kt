@@ -165,13 +165,6 @@ class MainActivity : ComponentActivity() {
      Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
       when(screen) {
        0 -> {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-         Column {
-          Text("SEYRO", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-          Text("VPN", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-         }
-         TextButton(onClick = { page = 3 }) { SeyroIcon(SeyroGlyph.SETTINGS) }
-        }
         val targetColor = when (vpnState) {
          "Ядро запущено" -> androidx.compose.ui.graphics.Color(0xFF16834B)
          "Подключение…", "Отключение…" -> MaterialTheme.colorScheme.tertiary
@@ -183,7 +176,7 @@ class MainActivity : ComponentActivity() {
         val pressed by interaction.collectIsPressedAsState()
         val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium), label = "vpn press")
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-         Column(Modifier.padding(24.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+         Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
           Text(vpnState, color = indicator, style = MaterialTheme.typography.headlineSmall)
           androidx.compose.animation.AnimatedVisibility(vpnState == "Подключение…" || vpnState == "Отключение…") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
           Button(onClick = {
