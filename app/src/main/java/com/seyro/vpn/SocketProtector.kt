@@ -21,6 +21,16 @@ class SocketProtector(private val service: VpnService) {
         }
     }
 
+    fun configureDns(address: String) {
+        val endpoint = if (address.contains(":")) "[$address]:53" else "$address:53"
+        Class.forName("libXray.LibXray").getMethod("setDNS", controllerClass, String::class.java).invoke(null, callback, endpoint)
+        Diagnostics.detail(service, "Native DNS configured: $endpoint")
+    }
+
+    fun resetDns() {
+        Class.forName("libXray.LibXray").getMethod("resetDNS").invoke(null)
+    }
+
     fun register() {
         Class.forName("libXray.LibXray")
             .getMethod("registerDialerController", controllerClass)
