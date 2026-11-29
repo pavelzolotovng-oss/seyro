@@ -75,8 +75,14 @@ fun SubscriptionScreen(context: Context) {
   dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Отмена") } })
  if (message.isNotEmpty()) Text(message)
  OutlinedButton(onClick = {
-  runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CoreEndpoints.SITE))) }
+  val link = prefs.getString("url", null)?.takeIf { SubscriptionClient.validUrl(it) }
+  val destination = link ?: "https://seyro.link/account.php"
+  runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(destination))) }
    .onFailure { message = "Не удалось открыть личный кабинет" }
- }) { Text("Личный кабинет") }
+ }, modifier = Modifier.fillMaxWidth()) { Text(if (saved) "Личный кабинет" else "Зарегистрироваться") }
+ if (!saved) OutlinedButton(onClick = {
+  runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/seyro_vpn_bot?start=hello"))) }
+   .onFailure { message = "Не удалось открыть Telegram" }
+ }, modifier = Modifier.fillMaxWidth()) { Text("Регистрация через Telegram") }
  Text("Список серверов доступен во вкладке «Серверы».", style = MaterialTheme.typography.bodySmall)
 }
