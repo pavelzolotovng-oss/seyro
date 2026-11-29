@@ -32,7 +32,7 @@ fun SubscriptionScreen(context: Context) {
   message = "Загрузка серверов…"
   scope.launch {
    try {
-    val links = withContext(Dispatchers.IO) { SubscriptionClient.fetch(candidate) }
+    val links = withContext(Dispatchers.IO) { SubscriptionClient.fetch(context, candidate) }
     store.replace(candidate, links)
     saved = true
     url = ""
