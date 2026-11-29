@@ -46,6 +46,15 @@ jobs:
             keytool -list -keystore "$RUNNER_TEMP/seyro.jks" -storepass "$SEYRO_STORE_PASSWORD" -alias "$SEYRO_KEY_ALIAS" >/dev/null
             echo "SEYRO_KEYSTORE=$RUNNER_TEMP/seyro.jks" >> "$GITHUB_ENV"
           fi
+      - name: Prepare verified libXray
+        run: |
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/libxray.zip" https://github.com/XTLS/libXray/releases/download/v26.11.9/libxray-android.zip
+          echo "1b1aa12124a7112af983a6cea74c77f27aadc6b650acf3c5a57019619ba9fa48  $RUNNER_TEMP/libxray.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/libxray.zip" -d "$RUNNER_TEMP/libxray"
+          find "$RUNNER_TEMP/libxray" -name '*.aar' > "$RUNNER_TEMP/aar-list"
+          test "$(wc -l < "$RUNNER_TEMP/aar-list")" -eq 1
+          mkdir -p app/libs
+          cp "$(cat "$RUNNER_TEMP/aar-list")" app/libs/libxray.aar
       - name: Build APK
         run: |
           test -n "$SEYRO_KEYSTORE"
@@ -102,6 +111,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          force-avd-creation: true
           script: bash ci/test-upgrade.sh && bash ci/test-update-ui.sh
       - uses: actions/upload-artifact@v4
         if: always()
