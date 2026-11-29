@@ -15,15 +15,18 @@ class ServerStore(context: Context) {
         require(link in servers())
         prefs.edit().putString("selected", link).apply()
     }
-    fun replace(url: String, links: List<String>) {
+    fun replace(url: String, links: List<String>, details: SubscriptionClient.Result? = null) {
         require(SubscriptionClient.validUrl(url) && links.isNotEmpty())
         val previous = selected().takeIf { prefs.getString("url", null) == url }
         prefs.edit().putString("url", url)
             .putString("servers", JSONArray(links).toString())
             .putString("selected", previous?.takeIf { it in links } ?: links.first())
-            .putLong("updated_at", System.currentTimeMillis()).apply()
+            .putLong("updated_at", System.currentTimeMillis())
+            .putString("subscription_info", details?.info)
+            .putString("profile_title", details?.title)
+            .putString("metadata", details?.let { org.json.JSONObject(it.metadata).toString() }).apply()
     }
-    fun clear() { prefs.edit().remove("url").remove("servers").remove("selected").remove("updated_at").apply() }
+    fun clear() { prefs.edit().remove("url").remove("servers").remove("selected").remove("updated_at").remove("metadata").remove("subscription_info").remove("profile_title").apply() }
     companion object {
         fun label(link: String): String = runCatching {
             if (link.trimStart().startsWith("{")) {
