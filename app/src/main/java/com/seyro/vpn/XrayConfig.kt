@@ -10,7 +10,7 @@ object XrayConfig {
     private fun obj(vararg pairs: Pair<String, Any>): JSONObject =
         JSONObject().apply { pairs.forEach { (key, value) -> put(key, value) } }
 
-    fun fromLink(link: String, mtu: Int = 1500): String {
+    fun fromLink(link: String, mtu: Int = 1500, bypassRu: Boolean = false, bypassLan: Boolean = false): String {
         require(mtu in listOf(1280, 1400, 1500))
         val uri = URI(link)
         require(uri.scheme == "vless" && !uri.host.isNullOrBlank() && uri.port in 1..65535)
@@ -42,8 +42,14 @@ object XrayConfig {
         val outbound = obj("tag" to "proxy", "protocol" to "vless",
             "settings" to obj("vnext" to JSONArray().put(obj("address" to uri.host, "port" to uri.port, "users" to JSONArray().put(user)))),
             "streamSettings" to stream)
-        return obj("log" to obj("loglevel" to "warning"),
-            "inbounds" to JSONArray().put(obj("tag" to "tun", "protocol" to "tun", "settings" to obj("name" to "seyro", "MTU" to mtu))),
-            "outbounds" to JSONArray().put(outbound)).toString()
+        val rules = JSONArray()
+        if (bypassLan) rules.put(obj("type" to "field", "ip" to JSONArray().put("geoip:private"), "outboundTag" to "direct"))
+        if (bypassRu) {
+            rules.put(obj("type" to "field", "domain" to JSONArray().put("domain:ru").put("domain:рф").put("domain:xn--p1ai").put("geosite:ru"), "outboundTag" to "direct"))
+            rules.put(obj("type" to "field", "ip" to JSONArray().put("geoip:ru"), "outboundTag" to "direct"))
+        }
+        return obj("routing" to obj("domainStrategy" to "IPIfNonMatch", "rules" to rules), "log" to obj("loglevel" to "warning"),
+            "inbounds" to JSONArray().put(obj("tag" to "tun", "protocol" to "tun", "settings" to obj("name" to "seyro", "MTU" to mtu), "sniffing" to obj("enabled" to true, "destOverride" to JSONArray().put("http").put("tls").put("quic"), "routeOnly" to true))),
+            "outbounds" to JSONArray().put(outbound).put(obj("tag" to "direct", "protocol" to "freedom"))).toString()
     }
 }
