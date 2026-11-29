@@ -24,6 +24,8 @@ adb shell am instrument -w -e class com.seyro.vpn.SubscriptionClientTest "$runne
 grep -F 'OK (6 tests)' emulator-results/subscription.txt
 adb shell am instrument -w -e class com.seyro.vpn.HwidTest "$runner" | tee emulator-results/hwid.txt
 grep -F 'OK (3 tests)' emulator-results/hwid.txt
+adb shell am instrument -w -e class com.seyro.vpn.CoreSubscriptionTest "$runner" | tee emulator-results/core-subscription.txt
+grep -F 'OK (3 tests)' emulator-results/core-subscription.txt
 if adb install -r baseline.apk > emulator-results/downgrade.txt 2>&1; then
   echo "Unexpected downgrade success"
   exit 1
