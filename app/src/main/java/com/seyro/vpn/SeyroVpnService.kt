@@ -62,6 +62,7 @@ class SeyroVpnService : VpnService() {
         val connectedSince = kotlinx.coroutines.flow.MutableStateFlow(0L)
         val state = kotlinx.coroutines.flow.MutableStateFlow("Не подключено")
         const val START = "com.seyro.vpn.START"
+        const val SWITCH = "com.seyro.vpn.SWITCH"
         const val STOP = "com.seyro.vpn.STOP"
         const val CONFIG = "xray_config"
         const val FALLBACK = "fallback_config"
@@ -89,6 +90,13 @@ class SeyroVpnService : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == SWITCH) {
+            if (!stopping && state.value in listOf("Подключено", "VPN: нет ответа")) {
+                state.value = "Переключение сервера…"
+                worker.execute { switchServer(intent) }
+            }
+            return START_NOT_STICKY
+        }
         if (intent?.action != START) {
             requestStop()
             return START_NOT_STICKY
@@ -196,6 +204,59 @@ class SeyroVpnService : VpnService() {
         return START_NOT_STICKY
     }
 
+    private fun switchServer(intent: Intent) {
+        if (stopping) return
+        try {
+            val root = org.json.JSONObject(requireNotNull(intent.getStringExtra(CONFIG)))
+            val geo = GeoAssets.prepare(this)
+            val env = root.optJSONObject("env") ?: org.json.JSONObject()
+            env.put("xray.location.asset", geo.absolutePath)
+            root.put("env", env)
+            statsConfig(root, routingPort)
+            monitor?.cancel(false)
+            networkCallback?.let { runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
+            networkCallback = null
+            statsTask?.cancel(true)
+            statsSampler?.close()
+            TrafficStats.speed.value = null
+            TunnelProbe.latencyMs.value = null
+            connectedSince.value = 0L
+            if (XrayEngine.running()) XrayEngine.stop()
+            if (stopping) return
+            var config = root.toString()
+            XrayEngine.startTun(config, tun.descriptor())
+            appliedRouting = null
+            syncRouting()
+            var reachable = TunnelProbe.check(this) { stopping }
+            val alternate = intent.getStringExtra(FALLBACK)
+            if (!reachable && !stopping && alternate != null) {
+                val replacement = org.json.JSONObject(alternate)
+                replacement.put("env", env)
+                statsConfig(replacement, routingPort)
+                XrayEngine.stop()
+                if (stopping) return
+                config = replacement.toString()
+                XrayEngine.startTun(config, tun.descriptor())
+                appliedRouting = null
+                syncRouting()
+                reachable = TunnelProbe.check(this) { stopping }
+            }
+            if (stopping) return
+            recovery.resetFailures()
+            val status = if (reachable) "Подключено" else "VPN: нет ответа"
+            if (reachable) connectedSince.value = android.os.SystemClock.elapsedRealtime()
+            state.value = status
+            getSystemService(NotificationManager::class.java).notify(ID, notification(status))
+            startStats(routingPort)
+            startMonitor(config, intent.getBooleanExtra(RECONNECT, true))
+        } catch (failure: Exception) {
+            Diagnostics.detail(this, "Server switch: " + failure.javaClass.simpleName)
+            shutdown()
+            if (!stopping) state.value = "Ошибка запуска VPN"
+            stopSelf()
+        }
+    }
+
     private fun startMonitor(config: String, reconnect: Boolean) {
         monitor?.cancel(false)
         val tick = Runnable {
@@ -243,7 +304,7 @@ class SeyroVpnService : VpnService() {
                 try {
                     worker.schedule({
                         networkCheckPending.set(false)
-                        if (!stopping) tick.run()
+                        if (!stopping && networkCallback === this) tick.run()
                     }, 3, java.util.concurrent.TimeUnit.SECONDS)
                 } catch (_: java.util.concurrent.RejectedExecutionException) {
                     networkCheckPending.set(false)
