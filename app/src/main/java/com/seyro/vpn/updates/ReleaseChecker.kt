@@ -14,6 +14,8 @@ object ReleaseChecker {
     // Call from a background thread.
     fun check(installedVersionCode: Long): ReleaseInfo? {
         val connection = URL(ENDPOINT).openConnection() as HttpsURLConnection
+        connection.useCaches = false
+        connection.setRequestProperty("Cache-Control", "no-cache")
         connection.connectTimeout = 10000
         connection.readTimeout = 15000
         try {
