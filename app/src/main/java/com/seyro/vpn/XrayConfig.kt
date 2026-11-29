@@ -10,7 +10,8 @@ object XrayConfig {
     private fun obj(vararg pairs: Pair<String, Any>): JSONObject =
         JSONObject().apply { pairs.forEach { (key, value) -> put(key, value) } }
 
-    fun fromLink(link: String): String {
+    fun fromLink(link: String, mtu: Int = 1500): String {
+        require(mtu in listOf(1280, 1400, 1500))
         val uri = URI(link)
         require(uri.scheme == "vless" && !uri.host.isNullOrBlank() && uri.port in 1..65535)
         val id = UUID.fromString(uri.userInfo).toString()
@@ -42,7 +43,7 @@ object XrayConfig {
             "settings" to obj("vnext" to JSONArray().put(obj("address" to uri.host, "port" to uri.port, "users" to JSONArray().put(user)))),
             "streamSettings" to stream)
         return obj("log" to obj("loglevel" to "warning"),
-            "inbounds" to JSONArray().put(obj("tag" to "tun", "protocol" to "tun", "settings" to obj("name" to "seyro", "MTU" to 1500))),
+            "inbounds" to JSONArray().put(obj("tag" to "tun", "protocol" to "tun", "settings" to obj("name" to "seyro", "MTU" to mtu))),
             "outbounds" to JSONArray().put(outbound)).toString()
     }
 }
