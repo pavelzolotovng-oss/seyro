@@ -26,6 +26,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Record run URL and validate CI scripts
+        run: |
+          echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+          bash -n ci/prepare-baseline.sh ci/test-upgrade.sh ci/test-update-ui.sh
+          for script in ci/*.sh; do bash -n "$script"; done
+          python3 -m py_compile ci/confirm-installer.py
       - name: Run update regression tests
         run: gradle --no-daemon :app:testDebugUnitTest
       - uses: actions/upload-artifact@v4
@@ -64,7 +70,8 @@ jobs:
           "$tools_dir/apksigner" verify --verbose --print-certs seyro.apk
           expected="$(keytool -exportcert -keystore "$SEYRO_KEYSTORE" -storepass "$SEYRO_STORE_PASSWORD" -alias "$SEYRO_KEY_ALIAS" | sha256sum | cut -d' ' -f1)"
           actual="$("$tools_dir/apksigner" verify --print-certs seyro.apk | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')"
-          test -n "$expected" && test "$expected" = "$actual"
+          test -n "$expected"
+          test "$expected" = "$actual"
           "$tools_dir/aapt" dump badging seyro.apk | grep -F "package: name='com.seyro.vpn' versionCode='$SEYRO_VERSION_CODE'"
       - uses: actions/upload-artifact@v4
         with:
@@ -85,6 +92,9 @@ jobs:
           fi
           gradle --no-daemon :app:assembleReleaseAndroidTest
           cp app/build/outputs/apk/androidTest/release/app-release-androidTest.apk upgrade-test.apk
+          tools_dir="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$tools_dir/apksigner" sign --ks "$SEYRO_KEYSTORE" --ks-key-alias "$SEYRO_KEY_ALIAS" --ks-pass env:SEYRO_STORE_PASSWORD --key-pass env:SEYRO_KEY_PASSWORD upgrade-test.apk
+          "$tools_dir/apksigner" verify upgrade-test.apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
