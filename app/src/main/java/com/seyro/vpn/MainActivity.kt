@@ -50,7 +50,8 @@ class MainActivity : ComponentActivity() {
    val excluded = ArrayList(prefs.getStringSet("excluded_apps", emptySet()).orEmpty())
    val candidate = TransportSelector.choose(link, store.servers(), prefs.getString("protocol", "Авто") ?: "Авто", mtu,
     prefs.getBoolean("bypass_ru", true), prefs.getBoolean("bypass_lan", true))
-   if (candidate == null) { vpnMessage = "Нет подходящего профиля для выбранного транспорта"; return }
+   if (candidate == null) { Diagnostics.record(this, Diagnostics.Event.NO_PROFILE); vpnMessage = "Нет подходящего профиля для выбранного транспорта"; return }
+   Diagnostics.record(this, if (candidate.transport == "xhttp") Diagnostics.Event.XHTTP else Diagnostics.Event.TCP)
    val config = candidate.config
    check(android.net.VpnService.prepare(this) == null)
    startForegroundService(Intent(this, SeyroVpnService::class.java)
@@ -125,6 +126,7 @@ class MainActivity : ComponentActivity() {
  }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
+  Diagnostics.record(this, Diagnostics.Event.APP_START)
   val installedInfo = packageManager.getPackageInfo(packageName, 0)
   @Suppress("DEPRECATION")
   val installedCode = if (Build.VERSION.SDK_INT >= 28) installedInfo.longVersionCode else installedInfo.versionCode.toLong()
@@ -149,11 +151,11 @@ class MainActivity : ComponentActivity() {
    val dark = theme == "Тёмная" || (theme == "Системная" && androidx.compose.foundation.isSystemInDarkTheme())
    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFF72DFC8), onPrimary = Color(0xFF00382F), background = Color(0xFF10191D), surface = Color(0xFF152328), surfaceVariant = Color(0xFF203238), onSurface = Color(0xFFE5F1F0), onSurfaceVariant = Color(0xFFB4C8C8), secondaryContainer = Color(0xFF244840)) else lightColorScheme(primary = Color(0xFF00796B), onPrimary = Color.White, background = Color(0xFFF4F8F8), surface = Color.White, surfaceVariant = Color(0xFFE4F0EE), onSurface = Color(0xFF142D32), onSurfaceVariant = Color(0xFF486064), secondaryContainer = Color(0xFFCDEBE4))) {
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
-    androidx.activity.compose.BackHandler(enabled = page != 0) { page = if (page == 4) 3 else 0 }
+    androidx.activity.compose.BackHandler(enabled = page != 0) { page = if (page in 4..5) 3 else 0 }
     Scaffold(bottomBar = {
      NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
       listOf("Главная", "Серверы", "Подписка", "Настройки").forEachIndexed { i, name ->
-       NavigationBarItem(selected = page == i || (page == 4 && i == 3), onClick = { page = i }, icon = { SeyroIcon(listOf(SeyroGlyph.HOME, SeyroGlyph.SERVERS, SeyroGlyph.SUBSCRIPTION, SeyroGlyph.SETTINGS)[i]) }, label = { Text(name) })
+       NavigationBarItem(selected = page == i || (page in 4..5 && i == 3), onClick = { page = i }, icon = { SeyroIcon(listOf(SeyroGlyph.HOME, SeyroGlyph.SERVERS, SeyroGlyph.SUBSCRIPTION, SeyroGlyph.SETTINGS)[i]) }, label = { Text(name) })
       }
      }
     }) { padding ->
@@ -240,6 +242,10 @@ class MainActivity : ComponentActivity() {
         Button(onClick = { page = 2 }) { Text("Управление подпиской") }
        }
        2 -> SubscriptionScreen(this@MainActivity)
+       5 -> {
+        TextButton(onClick = { page = 3 }) { Text("Назад к настройкам") }
+        DiagnosticsScreen(this@MainActivity)
+       }
        4 -> {
         TextButton(onClick = { page = 3 }) { Text("Назад к настройкам") }
         AppRouting(this@MainActivity)
@@ -255,6 +261,7 @@ class MainActivity : ComponentActivity() {
          }
         }
         }
+        SettingsCategory("Диагностика") { TextButton(onClick = { page = 5 }) { Text("Журнал диагностики") } }
         SettingsCategory("Ядро Xray") { Text(coreVersion) }
         SettingsCategory("Обновления приложения") {
         Text("Текущая версия: $installedVersion")
