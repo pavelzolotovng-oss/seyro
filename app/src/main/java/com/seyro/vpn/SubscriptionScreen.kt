@@ -20,6 +20,10 @@ fun SubscriptionScreen(context: Context) {
  val prefs = remember { context.getSharedPreferences("subscription", Context.MODE_PRIVATE) }
  val store = remember { ServerStore(context) }
  val scope = rememberCoroutineScope()
+ var info by remember { mutableStateOf(prefs.getString("subscription_info", null)) }
+ var profileTitle by remember { mutableStateOf(prefs.getString("profile_title", null)) }
+ var updated by remember { mutableStateOf(prefs.getLong("updated_at", 0L)) }
+ var count by remember { mutableStateOf(store.servers().size) }
  var loading by remember { mutableStateOf(false) }
  var saved by remember { mutableStateOf(prefs.contains("url")) }
  var url by remember { mutableStateOf("") }
@@ -33,8 +37,14 @@ fun SubscriptionScreen(context: Context) {
   message = "Загрузка серверов…"
   scope.launch {
    try {
-    val links = withContext(Dispatchers.IO) { SubscriptionClient.fetch(context, candidate) }
+    val result = withContext(Dispatchers.IO) { SubscriptionClient.fetchDetails(context, candidate) }
+    val links = result.links
     store.replace(candidate, links)
+    prefs.edit().putString("subscription_info", result.info).putString("profile_title", result.title).apply()
+    info = result.info
+    profileTitle = result.title
+    updated = prefs.getLong("updated_at", 0L)
+    count = links.size
     Diagnostics.record(context, Diagnostics.Event.SUB_OK, links.size)
     saved = true
     url = ""
@@ -49,6 +59,38 @@ fun SubscriptionScreen(context: Context) {
  }
  Text("Подписка SEYRO", style = MaterialTheme.typography.titleLarge)
  Text(if (saved) "Ссылка сохранена" else "Подписка не добавлена")
+ if (saved) {
+  val fields = info.orEmpty().split(';').mapNotNull { part ->
+   val pair = part.trim().split('=', limit = 2)
+   if (pair.size == 2) pair[1].trim().toLongOrNull()?.takeIf { it >= 0 }?.let { pair[0].trim().lowercase(java.util.Locale.ROOT) to it } else null
+  }.toMap()
+  val upload = fields["upload"]
+  val download = fields["download"]
+  val total = fields["total"]
+  val expiry = fields["expire"]?.takeIf { it in 1..253402300799L }
+  fun gb(bytes: Double) = String.format(java.util.Locale.getDefault(), "%.2f ГБ", bytes / 1_000_000_000.0)
+  Card(Modifier.fillMaxWidth()) {
+   Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val title = profileTitle?.let { raw -> if (raw.startsWith("base64:")) runCatching { String(android.util.Base64.decode(raw.removePrefix("base64:"), android.util.Base64.DEFAULT), Charsets.UTF_8) }.getOrNull() else raw }
+    Text(title?.take(100)?.takeIf { it.isNotBlank() } ?: "Подписка SEYRO", style = MaterialTheme.typography.titleMedium)
+    Text("Окончание: " + (expiry?.let { java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it * 1000)) } ?: "Нет данных"))
+    if (expiry != null) Text(if (expiry * 1000 <= System.currentTimeMillis()) "Срок истёк" else "Осталось дней: " + kotlin.math.ceil((expiry * 1000 - System.currentTimeMillis()) / 86400000.0).toLong())
+    Text("Загрузка: " + (download?.let { gb(it.toDouble()) } ?: "Нет данных"))
+    Text("Отдача: " + (upload?.let { gb(it.toDouble()) } ?: "Нет данных"))
+    Text("Лимит: " + (total?.let { if (it == 0L) "Безлимит" else gb(it.toDouble()) } ?: "Нет данных"))
+    if (upload != null && download != null && total != null && total > 0L) {
+     val used = upload.toDouble() + download.toDouble()
+     LinearProgressIndicator(progress = { (used / total).coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth())
+     Text("Осталось: " + gb((total - used).coerceAtLeast(0.0)))
+    }
+    Text("Профилей: $count")
+    if (updated > 0L) Text("Обновлено: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(updated)))
+   }
+  }
+ }
+ LaunchedEffect(Unit) {
+  if (saved && System.currentTimeMillis() - updated > 3600000L) prefs.getString("url", null)?.let { refresh(it) }
+ }
  OutlinedTextField(value = url, onValueChange = { url = it; message = ""; invalid = false },
   label = { Text("Ссылка подписки") }, singleLine = true, isError = invalid,
   visualTransformation = PasswordVisualTransformation(),
@@ -68,6 +110,9 @@ fun SubscriptionScreen(context: Context) {
   text = { Text("Сохранённая ссылка будет удалена с этого устройства.") },
   confirmButton = { TextButton(onClick = {
    store.clear()
+   prefs.edit().remove("subscription_info").remove("profile_title").apply()
+   info = null
+   profileTitle = null
    saved = false
    confirmRemove = false
    message = "Подписка удалена"
