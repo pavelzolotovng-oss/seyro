@@ -39,7 +39,7 @@ object SubscriptionClient {
                 connection.connectTimeout = 10000
                 connection.readTimeout = 15000
                 connection.useCaches = false
-                connection.setRequestProperty("Accept", "text/plain, application/octet-stream, */*")
+                connection.setRequestProperty("Accept", "application/json, text/plain, application/octet-stream, */*")
                 connection.setRequestProperty("User-Agent", "SEYRO-Android/2.0")
                 headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
                 val code = connection.responseCode
@@ -70,9 +70,21 @@ object SubscriptionClient {
 
     fun parse(body: String): List<String> {
         val raw = body.trim().removePrefix("\uFEFF").trim()
+        if (raw.startsWith("[") || raw.startsWith("{")) {
+            val profiles = runCatching {
+                if (raw.startsWith("[")) org.json.JSONArray(raw)
+                else org.json.JSONArray().put(org.json.JSONObject(raw))
+            }.getOrElse { throw Failure("Некорректный JSON подписки") }
+            return (0 until profiles.length()).asSequence().mapNotNull { i ->
+                val profile = profiles.optJSONObject(i)?.toString() ?: return@mapNotNull null
+                runCatching { XrayConfig.fromProfile(profile); profile }.getOrNull()
+            }.distinct().take(1000).toList().also {
+                if (it.isEmpty()) throw Failure("В JSON подписке нет поддерживаемых профилей TCP/XHTTP")
+            }
+        }
         if (raw.startsWith("<")) throw Failure("Сервер вернул HTML вместо подписки")
         val decoded = if (raw.lineSequence().any { it.trim().startsWith("vless://", true) }) raw else {
-            val data = runCatching { Base64.decode(raw, Base64.DEFAULT) }
+            val data = runCatching { Base64.decode(raw, if (raw.any { it == '-' || it == '_' }) Base64.URL_SAFE else Base64.DEFAULT) }
                 .recoverCatching { Base64.decode(raw, Base64.URL_SAFE) }
                 .getOrElse { throw Failure("Неизвестный формат подписки") }
             data.toString(Charsets.UTF_8)
