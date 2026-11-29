@@ -146,6 +146,15 @@ class MainActivity : ComponentActivity() {
   setContent {
    val prefs = remember { getSharedPreferences("vpn_settings", MODE_PRIVATE) }
    val vpnState by SeyroVpnService.state.collectAsState()
+   val connectedSince by SeyroVpnService.connectedSince.collectAsState()
+   var elapsed by remember { mutableStateOf(0L) }
+   LaunchedEffect(connectedSince) {
+    elapsed = 0L
+    while (connectedSince > 0L) {
+     elapsed = ((android.os.SystemClock.elapsedRealtime() - connectedSince) / 1000L).coerceAtLeast(0L)
+     kotlinx.coroutines.delay(1000)
+    }
+   }
    val active = vpnState in listOf("Подключение…", "Ядро запущено", "Подключено", "VPN: нет ответа")
    val store = remember { ServerStore(this@MainActivity) }
    val subscriptionPrefs = remember { getSharedPreferences("subscription", MODE_PRIVATE) }
@@ -190,7 +199,7 @@ class MainActivity : ComponentActivity() {
          IconButton(onClick = { page = 3 }) { SeyroIcon(SeyroGlyph.SETTINGS) }
         }
         val targetColor = when (vpnState) {
-         "Подключено" -> androidx.compose.ui.graphics.Color(0xFF16834B)
+         "Подключено" -> androidx.compose.ui.graphics.Color(0xFF20D990)
          "Подключение…", "Отключение…" -> MaterialTheme.colorScheme.primary
          "Ошибка запуска VPN", "VPN: нет ответа" -> MaterialTheme.colorScheme.error
          else -> MaterialTheme.colorScheme.primary
@@ -260,7 +269,7 @@ class MainActivity : ComponentActivity() {
            Column { Text("↑ Отдача", style = MaterialTheme.typography.labelMedium); Text("— Мбит/с", style = MaterialTheme.typography.titleMedium) }
           }
           HorizontalDivider()
-          Text("Время соединения: —", style = MaterialTheme.typography.bodyMedium)
+          Text("Время соединения: " + if (connectedSince > 0L) String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", elapsed / 3600, elapsed / 60 % 60, elapsed % 60) else "—", style = MaterialTheme.typography.bodyMedium)
          }
         }
        }
