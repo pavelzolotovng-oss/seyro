@@ -40,11 +40,13 @@ object ReleaseChecker {
     }
     internal fun parse(raw: String, installedVersionCode: Long): ReleaseInfo? {
         val json = JSONObject(raw)
-        val code = json.getLong("versionCode")
+        val value = json.get("versionCode")
+        require(value is Int || value is Long) { "Номер сборки должен быть целым числом" }
+        val code = (value as Number).toLong()
         require(code in 1..2100000000L) { "Некорректный номер сборки" }
         if (code <= installedVersionCode) return null
         val url = json.getString("apkUrl")
-        require(url.matches(Regex("https://github[.]com/pavelzolotovng-oss/seyro/releases/download/alpha-[0-9]+-[0-9]+/seyro[.]apk"))) { "Недопустимый адрес APK" }
+        require(url.matches(Regex("https://github[.]com/pavelzolotovng-oss/seyro/releases/download/alpha-$code-[0-9]+/seyro[.]apk"))) { "Недопустимый адрес APK" }
         val digest = json.getString("sha256").lowercase()
         require(digest.matches(Regex("[0-9a-f]{64}"))) { "Некорректная SHA-256" }
         val name = json.getString("versionName")
