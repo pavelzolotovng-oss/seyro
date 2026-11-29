@@ -8,8 +8,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 object ApkInstaller {
-    fun request(context: Context, apk: File, release: ReleaseInfo) {
-        ApkVerifier.verify(context, apk, release)
+    fun requestVerified(context: Context, apk: File) {
         if (!context.packageManager.canRequestPackageInstalls()) {
             context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
