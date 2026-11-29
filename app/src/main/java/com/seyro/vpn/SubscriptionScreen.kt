@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
@@ -15,11 +18,32 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun SubscriptionScreen(context: Context) {
  val prefs = remember { context.getSharedPreferences("subscription", Context.MODE_PRIVATE) }
+ val store = remember { ServerStore(context) }
+ val scope = rememberCoroutineScope()
+ var loading by remember { mutableStateOf(false) }
  var saved by remember { mutableStateOf(prefs.contains("url")) }
  var url by remember { mutableStateOf("") }
  var message by remember { mutableStateOf("") }
  var confirmRemove by remember { mutableStateOf(false) }
  var invalid by remember { mutableStateOf(false) }
+ fun refresh(candidate: String) {
+  if (loading) return
+  loading = true
+  message = "Загрузка серверов…"
+  scope.launch {
+   try {
+    val links = withContext(Dispatchers.IO) { SubscriptionClient.fetch(candidate) }
+    store.replace(candidate, links)
+    saved = true
+    url = ""
+    message = "Загружено серверов: " + links.size
+   } catch (cancelled: kotlinx.coroutines.CancellationException) {
+    throw cancelled
+   } catch (failure: Exception) {
+    message = "Не удалось обновить подписку. Предыдущий список сохранён."
+   } finally { loading = false }
+  }
+ }
  Text("Подписка SEYRO", style = MaterialTheme.typography.titleLarge)
  Text(if (saved) "Ссылка сохранена" else "Подписка не добавлена")
  OutlinedTextField(value = url, onValueChange = { url = it; message = ""; invalid = false },
@@ -36,18 +60,16 @@ fun SubscriptionScreen(context: Context) {
     !parsed.rawPath.isNullOrBlank() && parsed.rawPath != "/"
   }.getOrDefault(false)
   if (valid) {
-   prefs.edit().putString("url", candidate).apply()
-   saved = true
-   url = ""
-   message = "Ссылка сохранена. Загрузка серверов пока не подключена."
+   refresh(candidate)
   } else { invalid = true; message = "Введите HTTPS-ссылку подписки SEYRO." }
- }, enabled = url.isNotBlank()) { Text("Сохранить") }
- if (saved) OutlinedButton(onClick = { confirmRemove = true }) { Text("Удалить подписку") }
+ }, enabled = url.isNotBlank() && !loading) { Text("Сохранить") }
+ if (saved) Button(enabled = !loading, onClick = { prefs.getString("url", null)?.let { refresh(it) } }) { Text("Обновить подписку") }
+ if (saved) OutlinedButton(enabled = !loading, onClick = { confirmRemove = true }) { Text("Удалить подписку") }
  if (confirmRemove) AlertDialog(onDismissRequest = { confirmRemove = false },
   title = { Text("Удалить подписку?") },
   text = { Text("Сохранённая ссылка будет удалена с этого устройства.") },
   confirmButton = { TextButton(onClick = {
-   prefs.edit().remove("url").apply()
+   store.clear()
    saved = false
    confirmRemove = false
    message = "Подписка удалена"
@@ -58,5 +80,5 @@ fun SubscriptionScreen(context: Context) {
   runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CoreEndpoints.SITE))) }
    .onFailure { message = "Не удалось открыть личный кабинет" }
  }) { Text("Личный кабинет") }
- Text("Срок действия и список серверов появятся после подключения CORE.", style = MaterialTheme.typography.bodySmall)
+ Text("Список серверов доступен во вкладке «Серверы».", style = MaterialTheme.typography.bodySmall)
 }
