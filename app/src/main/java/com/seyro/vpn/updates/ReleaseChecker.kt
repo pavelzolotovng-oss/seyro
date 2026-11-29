@@ -7,7 +7,7 @@ import javax.net.ssl.HttpsURLConnection
 data class ReleaseInfo(val versionCode: Long, val versionName: String, val apkUrl: String, val sha256: String)
 
 object ReleaseChecker {
-    private const val ENDPOINT = "https://github.com/pavelzolotovng-oss/seyro/releases/latest/download/version.json"
+    private const val ENDPOINT = "https://github.com/pavelzolotovng-oss/seyro/releases/download/seyro-alpha/version.json"
 
     // Call from a background thread.
     fun check(installedVersionCode: Long): ReleaseInfo? {
@@ -15,8 +15,18 @@ object ReleaseChecker {
         connection.connectTimeout = 10000
         connection.readTimeout = 15000
         try {
-            check(connection.responseCode == 200) { "Release metadata unavailable" }
-            val raw = connection.inputStream.use { it.readNBytes(65537) }
+            check(connection.responseCode == 200) { "GitHub HTTP " + connection.responseCode }
+            val raw = connection.inputStream.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(4096)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    require(output.size() + n <= 65536)
+                    output.write(buffer, 0, n)
+                }
+                output.toByteArray()
+             }
             require(raw.size <= 65536)
             val json = JSONObject(raw.toString(Charsets.UTF_8))
             val code = json.getLong("versionCode")
