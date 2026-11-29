@@ -4,6 +4,15 @@ import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -134,26 +143,34 @@ class MainActivity : ComponentActivity() {
       }
      }
     }) { padding ->
-     Column(Modifier.fillMaxSize().padding(padding).padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-      when(page) {
+     AnimatedContent(targetState = page, modifier = Modifier.fillMaxSize().padding(padding),
+      transitionSpec = { fadeIn(tween(180, delayMillis = 90)) togetherWith fadeOut(tween(90)) },
+      label = "screen") { screen ->
+     Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+      when(screen) {
        0 -> {
-        val indicator = when (vpnState) {
+        val targetColor = when (vpnState) {
          "Ядро запущено" -> androidx.compose.ui.graphics.Color(0xFF16834B)
          "Подключение…", "Отключение…" -> MaterialTheme.colorScheme.tertiary
          "Ошибка запуска VPN" -> MaterialTheme.colorScheme.error
          else -> MaterialTheme.colorScheme.primary
         }
+        val indicator by animateColorAsState(targetColor, tween(260), label = "vpn color")
+        val interaction = remember { MutableInteractionSource() }
+        val pressed by interaction.collectIsPressedAsState()
+        val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium), label = "vpn press")
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
          Column(Modifier.padding(24.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
           Text(vpnState, color = indicator, style = MaterialTheme.typography.headlineSmall)
-          if (vpnState == "Подключение…" || vpnState == "Отключение…") LinearProgressIndicator(Modifier.fillMaxWidth())
+          androidx.compose.animation.AnimatedVisibility(vpnState == "Подключение…" || vpnState == "Отключение…") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
           Button(onClick = {
            if (active) {
             runCatching { startService(Intent(this@MainActivity, SeyroVpnService::class.java).setAction(SeyroVpnService.STOP)) }
              .onFailure { vpnMessage = "Не удалось остановить VPN" }
            } else requestVpn()
           }, enabled = !permissionPending && vpnState != "Отключение…" && (active || selected != null),
-           modifier = Modifier.size(168.dp), shape = androidx.compose.foundation.shape.CircleShape,
+           interactionSource = interaction,
+           modifier = Modifier.size(168.dp).graphicsLayer { scaleX = scale; scaleY = scale }, shape = androidx.compose.foundation.shape.CircleShape,
            colors = ButtonDefaults.buttonColors(containerColor = indicator, contentColor = if (vpnState == "Ядро запущено") androidx.compose.ui.graphics.Color.White else when (vpnState) {
             "Подключение…", "Отключение…" -> MaterialTheme.colorScheme.onTertiary
             "Ошибка запуска VPN" -> MaterialTheme.colorScheme.onError
@@ -246,6 +263,7 @@ class MainActivity : ComponentActivity() {
         }
        }
       }
+     }
      }
     }
    }
