@@ -47,7 +47,7 @@ class SeyroVpnService : VpnService() {
             requestStop()
             return START_NOT_STICKY
         }
-        if (state.value == "Подключение…" || state.value == "Ядро запущено" || stopping) return START_NOT_STICKY
+        if (state.value in listOf("Подключение…", "Ядро запущено", "Подключено", "VPN: нет ответа") || stopping) return START_NOT_STICKY
         startForeground(ID, notification("Подключение…"))
         state.value = "Подключение…"
         Diagnostics.record(this, Diagnostics.Event.VPN_START)
@@ -90,6 +90,13 @@ class SeyroVpnService : VpnService() {
                 state.value = "Ядро запущено"
                 Diagnostics.record(this, Diagnostics.Event.VPN_OK)
                 getSystemService(NotificationManager::class.java).notify(ID, notification("Ядро запущено"))
+                val reachable = TunnelProbe.check(this)
+                if (!stopping) {
+                    val status = if (reachable) "Подключено" else "VPN: нет ответа"
+                    Diagnostics.record(this, if (reachable) Diagnostics.Event.TRAFFIC_OK else Diagnostics.Event.TRAFFIC_FAIL)
+                    state.value = status
+                    getSystemService(NotificationManager::class.java).notify(ID, notification(status))
+                }
             }
         } catch (failure: Throwable) {
             Diagnostics.record(this, Diagnostics.Event.VPN_FAIL)
