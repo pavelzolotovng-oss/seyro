@@ -173,6 +173,8 @@ class MainActivity : ComponentActivity() {
   setContent {
    val prefs = remember { getSharedPreferences("vpn_settings", MODE_PRIVATE) }
    val vpnState by SeyroVpnService.state.collectAsState()
+   val speed by TrafficStats.speed.collectAsState()
+   fun speedText(value: Double?) = if (vpnState == "Подключено" && value != null) String.format(java.util.Locale.getDefault(), "%.2f Мбит/с", value) else "— Мбит/с"
    val latencyMs by TunnelProbe.latencyMs.collectAsState()
    val connectedSince by SeyroVpnService.connectedSince.collectAsState()
    var elapsed by remember { mutableStateOf(0L) }
@@ -298,8 +300,8 @@ class MainActivity : ComponentActivity() {
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-           Column { Text("↓ Загрузка", style = MaterialTheme.typography.labelMedium); Text("— Мбит/с", style = MaterialTheme.typography.titleMedium) }
-           Column { Text("↑ Отдача", style = MaterialTheme.typography.labelMedium); Text("— Мбит/с", style = MaterialTheme.typography.titleMedium) }
+           Column { Text("↓ Загрузка", style = MaterialTheme.typography.labelMedium); Text(speedText(speed?.down), style = MaterialTheme.typography.titleMedium) }
+           Column { Text("↑ Отдача", style = MaterialTheme.typography.labelMedium); Text(speedText(speed?.up), style = MaterialTheme.typography.titleMedium) }
           }
           HorizontalDivider()
           Text("Время соединения: " + if (connectedSince > 0L) String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", elapsed / 3600, elapsed / 60 % 60, elapsed % 60) else "—", style = MaterialTheme.typography.bodyMedium)
