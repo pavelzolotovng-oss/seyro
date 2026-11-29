@@ -29,6 +29,17 @@ object XrayEngine {
   check(running()) { "Xray did not start" }
  }
  @Synchronized
+ fun startTun(config: String, fd: Int) {
+  require(fd >= 0)
+  val root = JSONObject(config)
+  val env = root.optJSONObject("env") ?: JSONObject()
+  env.put("xray.tun.fd", fd.toString())
+  root.put("env", env)
+  val inbounds = root.getJSONArray("inbounds")
+  check((0 until inbounds.length()).count { inbounds.getJSONObject(it).optString("protocol") == "tun" } == 1)
+  start(root.toString())
+ }
+ @Synchronized
  fun stop() {
   call("stopXray")
   check(!running()) { "Xray did not stop" }
