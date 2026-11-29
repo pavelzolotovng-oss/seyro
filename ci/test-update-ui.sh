@@ -7,7 +7,10 @@ if ! grep -q '^published baseline ' emulator-results/baseline.txt; then
   exit 0
 fi
 code="$(awk '/^published baseline / {print $3}' emulator-results/baseline.txt)"
-test "$code" -gt 1
+if [ "$code" -le 1 ]; then
+  echo "SKIPPED: channel version has no valid lower version" | tee emulator-results/ui.txt
+  exit 0
+fi
 adb uninstall com.seyro.vpn.test
 adb uninstall com.seyro.vpn
 adb install ui-baseline.apk
@@ -21,7 +24,7 @@ grep -F 'OK (1 test)' emulator-results/ui.txt
 # The target process is killed by package replacement, so confirm outside its instrumentation.
 python3 ci/confirm-installer.py | tee emulator-results/ui-confirm.txt
 for attempt in $(seq 1 60); do
-  installed="$(adb shell dumpsys package com.seyro.vpn | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1 | tr -d '\r')"
+  installed="$(adb shell dumpsys package com.seyro.vpn | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | sed -n '1p' | tr -d '\r')"
   if [ "$installed" = "$code" ]; then break; fi
   sleep 2
 done
