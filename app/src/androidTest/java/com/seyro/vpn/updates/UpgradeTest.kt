@@ -1,0 +1,30 @@
+package com.seyro.vpn.updates
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class UpgradeTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val prefs = context.getSharedPreferences("vpn_settings", 0)
+    private val subscription = context.getSharedPreferences("subscription", 0)
+    @Test fun seed() {
+        assertTrue(prefs.edit().putString("theme", "Тёмная").putBoolean("bypass_ru", false).putStringSet("excluded_apps", setOf("com.example.test")).commit())
+        assertTrue(subscription.edit().putString("url", "https://sub.seyro.link/test-fixture").commit())
+    }
+    @Test fun verifyUpgrade() {
+        assertEquals("Тёмная", prefs.getString("theme", null))
+        assertFalse(prefs.getBoolean("bypass_ru", true))
+        assertEquals(setOf("com.example.test"), prefs.getStringSet("excluded_apps", emptySet()))
+        assertEquals("https://sub.seyro.link/test-fixture", subscription.getString("url", null))
+        val expected = InstrumentationRegistry.getArguments().getString("expectedCode")!!.toLong()
+        @Suppress("DEPRECATION")
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        @Suppress("DEPRECATION")
+        val actual = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+        assertEquals(expected, actual)
+    }
+}
