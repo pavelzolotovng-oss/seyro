@@ -20,7 +20,7 @@ object XrayEngine {
  fun verifyGeo(dir: java.io.File) {
   for ((name, type, required) in listOf(
    Triple("geoip", "ip", setOf("RU", "PRIVATE")),
-   Triple("geosite", "domain", setOf("RU"))
+   Triple("geosite", "domain", setOf("CATEGORY-RU"))
   )) {
    val report = java.io.File(dir, "$name.json")
    check(!report.exists() || report.delete())
@@ -29,7 +29,7 @@ object XrayEngine {
    val present = (0 until codes.length()).map { codes.getJSONObject(it) }
     .filter { it.optInt("ruleCount") > 0 }
     .map { it.getString("code").uppercase(java.util.Locale.ROOT) }.toSet()
-   check(present.containsAll(required)) { "Missing geo categories: " + (required - present) }
+   check(present.containsAll(required)) { "$name missing geo categories: " + (required - present) }
   }
  }
 
