@@ -83,6 +83,7 @@ class SeyroVpnService : VpnService() {
             val excluded = intent.getStringArrayListExtra(EXCLUDED).orEmpty()
             check(!XrayEngine.running())
             protector = SocketProtector(this).also { it.register() }
+            protector?.configureDns(dnsServers.first())
             tun.establish(mtu, {
                 addAddress("10.77.0.2", 30)
                 addRoute("0.0.0.0", 0)
@@ -221,6 +222,8 @@ class SeyroVpnService : VpnService() {
                 .onFailure { Log.e("SeyroVpnService", "Core stop failed") }
             ownsCore = false
         }
+        protector?.let { runCatching { it.resetDns() }.onFailure { Diagnostics.detail(this, "Native DNS reset failed") } }
+        protector = null
         runCatching { tun.close() }
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
