@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
    startForegroundService(Intent(this, SeyroVpnService::class.java)
     .setAction(if (switching) SeyroVpnService.SWITCH else SeyroVpnService.START).putExtra(SeyroVpnService.CONFIG, config)
     .putExtra(SeyroVpnService.FALLBACK, fallback?.config)
+    .putExtra("previous_link", store.selected())
     .putExtra(SeyroVpnService.RECONNECT, prefs.getBoolean("reconnect", true))
     .putExtra(SeyroVpnService.MTU, mtu).putExtra(SeyroVpnService.DNS, dns)
     .putStringArrayListExtra(SeyroVpnService.EXCLUDED, excluded))
