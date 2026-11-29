@@ -137,29 +137,46 @@ class MainActivity : ComponentActivity() {
      Column(Modifier.fillMaxSize().padding(padding).padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
       when(page) {
        0 -> {
-        Card(Modifier.fillMaxWidth()) {
+        val indicator = when (vpnState) {
+         "Ядро запущено" -> androidx.compose.ui.graphics.Color(0xFF16834B)
+         "Подключение…", "Отключение…" -> MaterialTheme.colorScheme.tertiary
+         "Ошибка запуска VPN" -> MaterialTheme.colorScheme.error
+         else -> MaterialTheme.colorScheme.primary
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
          Column(Modifier.padding(24.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-          Text(vpnState, style = MaterialTheme.typography.headlineSmall)
+          Text(vpnState, color = indicator, style = MaterialTheme.typography.headlineSmall)
+          if (vpnState == "Подключение…" || vpnState == "Отключение…") LinearProgressIndicator(Modifier.fillMaxWidth())
           Button(onClick = {
            if (active) {
             runCatching { startService(Intent(this@MainActivity, SeyroVpnService::class.java).setAction(SeyroVpnService.STOP)) }
              .onFailure { vpnMessage = "Не удалось остановить VPN" }
            } else requestVpn()
           }, enabled = !permissionPending && vpnState != "Отключение…" && (active || selected != null),
-           modifier = Modifier.size(144.dp), shape = androidx.compose.foundation.shape.CircleShape) {
-           Text(if (active) "Отключить" else "Подключить")
+           modifier = Modifier.size(168.dp), shape = androidx.compose.foundation.shape.CircleShape,
+           colors = ButtonDefaults.buttonColors(containerColor = indicator, contentColor = if (vpnState == "Ядро запущено") androidx.compose.ui.graphics.Color.White else when (vpnState) {
+            "Подключение…", "Отключение…" -> MaterialTheme.colorScheme.onTertiary
+            "Ошибка запуска VPN" -> MaterialTheme.colorScheme.onError
+            else -> MaterialTheme.colorScheme.onPrimary
+           })) {
+           Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("⏻", style = MaterialTheme.typography.displaySmall)
+            Text(if (active) "Отключить" else "Подключить")
+           }
           }
-          if (vpnMessage.isNotEmpty()) Text(vpnMessage)
+          if (vpnMessage.isNotEmpty()) Text(vpnMessage, color = MaterialTheme.colorScheme.error)
           if (selected == null) Text("Выберите сервер из подписки")
           if (vpnState == "Ядро запущено") Text("Прохождение трафика не проверено")
          }
         }
         OutlinedCard(Modifier.fillMaxWidth()) {
          Column(Modifier.padding(16.dp)) {
-          Text("Сервер", style = MaterialTheme.typography.titleMedium)
-          Text(selected?.let { ServerStore.label(it) } ?: "Не выбран")
-          Text("Задержка: —")
-          TextButton(onClick = { page = 1 }) { Text("Выбрать сервер") }
+          Text("Выбранный сервер", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(selected?.let { ServerStore.label(it) } ?: "Не выбран", style = MaterialTheme.typography.titleLarge)
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+           Text("Задержка: —", style = MaterialTheme.typography.bodySmall)
+           TextButton(onClick = { page = 1 }) { Text("Выбрать сервер") }
+          }
          }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
