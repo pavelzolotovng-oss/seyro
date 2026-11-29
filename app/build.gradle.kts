@@ -6,7 +6,17 @@ plugins {
 android {
  namespace = "com.seyro.vpn"
  compileSdk = 35
- defaultConfig { applicationId = "com.seyro.vpn"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "2.0.0-dev" }
+ defaultConfig { applicationId = "com.seyro.vpn"; minSdk = 26; targetSdk = 35; versionCode = (System.getenv("SEYRO_VERSION_CODE") ?: "2").toInt(); versionName = "2.0." + versionCode + "-alpha" }
+ val signingPath = System.getenv("SEYRO_KEYSTORE")
+ if (!signingPath.isNullOrBlank()) {
+  signingConfigs.create("seyro") {
+   storeFile = file(signingPath)
+   storePassword = System.getenv("SEYRO_STORE_PASSWORD")
+   keyAlias = System.getenv("SEYRO_KEY_ALIAS")
+   keyPassword = System.getenv("SEYRO_KEY_PASSWORD")
+  }
+  buildTypes.getByName("release").signingConfig = signingConfigs.getByName("seyro")
+ }
  buildFeatures { compose = true }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }
