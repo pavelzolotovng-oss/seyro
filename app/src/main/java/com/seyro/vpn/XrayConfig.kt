@@ -74,6 +74,6 @@ object XrayConfig {
         }
         return obj("routing" to obj("domainStrategy" to "IPIfNonMatch", "rules" to rules), "log" to obj("loglevel" to "warning"),
             "inbounds" to JSONArray().put(obj("tag" to "tun", "protocol" to "tun", "settings" to obj("name" to "seyro", "MTU" to mtu), "sniffing" to obj("enabled" to true, "destOverride" to JSONArray().put("http").put("tls").put("quic"), "routeOnly" to true))),
-            "outbounds" to JSONArray().put(outbound).put(obj("tag" to "direct", "protocol" to "freedom"))).toString()
+            "outbounds" to JSONArray().put(outbound).put(obj("tag" to "direct", "protocol" to "freedom", "streamSettings" to obj("sockopt" to obj("domainStrategy" to "UseIPv4"))))).toString()
     }
 }
