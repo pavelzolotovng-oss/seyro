@@ -49,6 +49,15 @@ jobs:
             gradle --no-daemon :app:assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk seyro.apk
           fi
+      - name: Verify signed APK before publication
+        run: |
+          tools_dir="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          test -x "$tools_dir/apksigner"
+          "$tools_dir/apksigner" verify --verbose --print-certs seyro.apk
+          expected="$(keytool -exportcert -keystore "$SEYRO_KEYSTORE" -storepass "$SEYRO_STORE_PASSWORD" -alias "$SEYRO_KEY_ALIAS" | sha256sum | cut -d' ' -f1)"
+          actual="$("$tools_dir/apksigner" verify --print-certs seyro.apk | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')"
+          test -n "$expected" && test "$expected" = "$actual"
+          "$tools_dir/aapt" dump badging seyro.apk | grep -F "package: name='com.seyro.vpn' versionCode='$SEYRO_VERSION_CODE'"
       - uses: actions/upload-artifact@v4
         with:
           name: seyro-apk
