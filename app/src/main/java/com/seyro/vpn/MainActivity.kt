@@ -21,6 +21,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -149,7 +155,7 @@ class MainActivity : ComponentActivity() {
    }
    var theme by remember { mutableStateOf(prefs.getString("theme", "Системная") ?: "Системная") }
    val dark = theme == "Тёмная" || (theme == "Системная" && androidx.compose.foundation.isSystemInDarkTheme())
-   MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFF72DFC8), onPrimary = Color(0xFF00382F), background = Color(0xFF10191D), surface = Color(0xFF152328), surfaceVariant = Color(0xFF203238), onSurface = Color(0xFFE5F1F0), onSurfaceVariant = Color(0xFFB4C8C8), secondaryContainer = Color(0xFF244840)) else lightColorScheme(primary = Color(0xFF00796B), onPrimary = Color.White, background = Color(0xFFF4F8F8), surface = Color.White, surfaceVariant = Color(0xFFE4F0EE), onSurface = Color(0xFF142D32), onSurfaceVariant = Color(0xFF486064), secondaryContainer = Color(0xFFCDEBE4))) {
+   MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFF45D9FF), onPrimary = Color(0xFF002A40), background = Color(0xFF050F1B), surface = Color(0xFF0C2030), surfaceVariant = Color(0xFF142D40), onSurface = Color(0xFFE7F3FF), onSurfaceVariant = Color(0xFFA7BED0), secondaryContainer = Color(0xFF123D59)) else lightColorScheme(primary = Color(0xFF0067B8), onPrimary = Color.White, background = Color(0xFFF2F7FC), surface = Color.White, surfaceVariant = Color(0xFFE0EDF8), onSurface = Color(0xFF142D45), onSurfaceVariant = Color(0xFF48647E), secondaryContainer = Color(0xFFD4E9FC))) {
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     androidx.activity.compose.BackHandler(enabled = page != 0) { page = if (page in 4..5) 3 else 0 }
     Scaffold(bottomBar = {
@@ -177,8 +183,27 @@ class MainActivity : ComponentActivity() {
         val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium), label = "vpn press")
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
          Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-          Text(vpnState, color = indicator, style = MaterialTheme.typography.headlineSmall)
+          Text(vpnState, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+          val moving = vpnState == "Подключение…" || vpnState == "Отключение…"
+          val pulse = if (moving) {
+           val transition = rememberInfiniteTransition(label = "connection")
+           val phase by transition.animateFloat(0.25f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
+           phase
+          } else 0.65f
           androidx.compose.animation.AnimatedVisibility(vpnState == "Подключение…" || vpnState == "Отключение…") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+          Box(Modifier.fillMaxWidth().height(218.dp), contentAlignment = Alignment.Center) {
+           Canvas(Modifier.fillMaxSize()) {
+            val radius = size.minDimension * 0.43f
+            drawCircle(Brush.radialGradient(listOf(indicator.copy(alpha = 0.16f * pulse), Color.Transparent), center, radius * 1.15f), radius * 1.15f)
+            for (i in 0 until 60) {
+             val angle = i * Math.PI / 30
+             val x = kotlin.math.cos(angle).toFloat()
+             val y = kotlin.math.sin(angle).toFloat()
+             drawLine(indicator.copy(alpha = if (i % 5 == 0) 0.55f else 0.20f), Offset(center.x + x * radius, center.y + y * radius), Offset(center.x + x * (radius + 5.dp.toPx()), center.y + y * (radius + 5.dp.toPx())), 1.dp.toPx())
+            }
+            drawCircle(indicator.copy(alpha = 0.12f * pulse), radius * 0.90f, style = Stroke(12.dp.toPx()))
+            drawCircle(Brush.sweepGradient(listOf(indicator, indicator.copy(alpha = 0.25f), indicator), center), radius * 0.90f, style = Stroke(4.dp.toPx()))
+           }
           Button(onClick = {
            if (active) {
             runCatching { startService(Intent(this@MainActivity, SeyroVpnService::class.java).setAction(SeyroVpnService.STOP)) }
@@ -186,16 +211,13 @@ class MainActivity : ComponentActivity() {
            } else if (selected == null) { page = if (servers.isEmpty()) 2 else 1 } else requestVpn()
           }, enabled = !permissionPending && vpnState != "Отключение…" ,
            interactionSource = interaction,
-           modifier = Modifier.size(148.dp).graphicsLayer { scaleX = scale; scaleY = scale }, shape = androidx.compose.foundation.shape.CircleShape,
-           colors = ButtonDefaults.buttonColors(containerColor = indicator, contentColor = if (vpnState == "Ядро запущено") androidx.compose.ui.graphics.Color.White else when (vpnState) {
-            "Подключение…", "Отключение…" -> MaterialTheme.colorScheme.onTertiary
-            "Ошибка запуска VPN" -> MaterialTheme.colorScheme.onError
-            else -> MaterialTheme.colorScheme.onPrimary
-           })) {
+           modifier = Modifier.size(156.dp).graphicsLayer { scaleX = scale; scaleY = scale }, shape = androidx.compose.foundation.shape.CircleShape,
+           colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = indicator)) {
            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SeyroIcon(SeyroGlyph.POWER, Modifier.size(44.dp))
             Text(if (active) "Отключить" else if (selected == null) "Настроить" else "Подключить")
            }
+          }
           }
           if (vpnMessage.isNotEmpty()) Text(vpnMessage, color = MaterialTheme.colorScheme.error)
           if (selected == null) Text(if (servers.isEmpty()) "Добавьте подписку для подключения" else "Выберите сервер для подключения", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -207,7 +229,7 @@ class MainActivity : ComponentActivity() {
           Text("Выбранный сервер", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Text(selected?.let { ServerStore.label(it) } ?: if (servers.isEmpty()) "Нет серверов" else "Не выбран", style = MaterialTheme.typography.titleLarge)
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-           Text("Задержка: —", style = MaterialTheme.typography.bodySmall)
+           Text("Задержка: — мс", style = MaterialTheme.typography.bodySmall)
            TextButton(onClick = { page = if (servers.isEmpty()) 2 else 1 }) { Text(if (servers.isEmpty()) "Добавить подписку" else "Выбрать сервер") }
           }
          }
