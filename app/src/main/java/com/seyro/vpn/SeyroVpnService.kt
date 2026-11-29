@@ -56,6 +56,7 @@ class SeyroVpnService : VpnService() {
             check(prepare(this) == null) { "VPN permission required" }
             val root = org.json.JSONObject(requireNotNull(intent.getStringExtra(CONFIG)))
             val geo = GeoAssets.prepare(this)
+            XrayEngine.verifyGeo(geo)
             val env = root.optJSONObject("env") ?: org.json.JSONObject()
             env.put("xray.location.asset", geo.absolutePath)
             root.put("env", env)
