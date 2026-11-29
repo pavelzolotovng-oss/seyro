@@ -18,18 +18,18 @@ object ApkVerifier {
                 digest.update(buffer, 0, count)
             }
         }
-        require(digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) } == release.sha256)
+        require(digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) } == release.sha256.lowercase()) { "SHA-256 APK не совпадает" }
         val pm = context.packageManager
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val installed = pm.getPackageInfo(context.packageName, flags)
-        val candidate = requireNotNull(pm.getPackageArchiveInfo(file.absolutePath, flags))
-        require(candidate.packageName == context.packageName)
+        val candidate = requireNotNull(pm.getPackageArchiveInfo(file.absolutePath, flags)) { "Android не распознал APK" }
+        require(candidate.packageName == context.packageName) { "Имя пакета APK не совпадает" }
         val oldCode = if (Build.VERSION.SDK_INT >= 28) installed.longVersionCode else installed.versionCode.toLong()
         val newCode = if (Build.VERSION.SDK_INT >= 28) candidate.longVersionCode else candidate.versionCode.toLong()
-        require(newCode == release.versionCode && newCode > oldCode)
+        require(newCode == release.versionCode && newCode > oldCode) { "Неверный номер сборки: APK $newCode, ожидается ${release.versionCode}, установлен $oldCode" }
         val oldSigners = if (Build.VERSION.SDK_INT >= 28) installed.signingInfo?.apkContentsSigners else installed.signatures
         val newSigners = if (Build.VERSION.SDK_INT >= 28) candidate.signingInfo?.apkContentsSigners else candidate.signatures
-        require(!oldSigners.isNullOrEmpty() && !newSigners.isNullOrEmpty())
-        require(oldSigners.toSet() == newSigners.toSet())
+        require(!oldSigners.isNullOrEmpty() && !newSigners.isNullOrEmpty()) { "Не удалось прочитать подпись APK" }
+        require(oldSigners.toSet() == newSigners.toSet()) { "Подпись APK отличается от установленной версии. Требуется ручная установка официальной сборки после удаления старой." }
     }
 }
