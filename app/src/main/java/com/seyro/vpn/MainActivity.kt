@@ -242,7 +242,7 @@ class MainActivity : ComponentActivity() {
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
          Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(vpnState, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-          val moving = vpnState == "Подключение…" || vpnState == "Отключение…"
+          val moving = vpnState in listOf("Подключение…", "Отключение…", "Переключение сервера…")
           val pulse = if (moving) {
            val transition = rememberInfiniteTransition(label = "connection")
            val phase by transition.animateFloat(0.25f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
@@ -366,7 +366,11 @@ class MainActivity : ComponentActivity() {
         if (servers.isEmpty()) Text("Нет загруженных серверов")
         servers.forEach { link ->
          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-          RadioButton(selected = selected == link, enabled = !active && vpnState != "Отключение…" && !permissionPending, onClick = { store.select(link) })
+          RadioButton(selected = selected == link, enabled = !permissionPending && (!active && vpnState != "Отключение…" || vpnState in listOf("Подключено", "VPN: нет ответа")), onClick = {
+           if (selected != link) {
+            if (active) startSelectedVpn(switching = true, requestedLink = link) else store.select(link)
+           }
+          })
           Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
            Text(ServerStore.label(link))
            val delay = serverChecks[link]
