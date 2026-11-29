@@ -27,7 +27,7 @@ object SubscriptionClient {
             "X-Device-Model" to safe(android.os.Build.MODEL))
     }
 
-    data class Result(val links: List<String>, val info: String?, val title: String?)
+    data class Result(val links: List<String>, val info: String?, val title: String?, val metadata: Map<String, String> = emptyMap())
     fun fetch(context: android.content.Context, url: String): List<String> = fetchDetails(context, url).links
 
     fun fetchDetails(context: android.content.Context, url: String): Result {
@@ -44,6 +44,7 @@ object SubscriptionClient {
                 connection.useCaches = false
                 connection.setRequestProperty("Accept", "application/json, text/plain, application/octet-stream, */*")
                 connection.setRequestProperty("User-Agent", "SEYRO-Android/2.0")
+                connection.setRequestProperty("X-Client", "seyro")
                 headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
                 val code = connection.responseCode
                 Diagnostics.record(context, Diagnostics.Event.HTTP, code)
@@ -65,7 +66,8 @@ object SubscriptionClient {
                     }
                     output.toByteArray()
                 }
-                return Result(parse(bytes.toString(Charsets.UTF_8)), connection.getHeaderField("subscription-userinfo")?.take(2048), connection.getHeaderField("profile-title")?.take(512))
+                return Result(parse(bytes.toString(Charsets.UTF_8)), connection.getHeaderField("subscription-userinfo")?.take(2048), connection.getHeaderField("profile-title")?.take(512),
+                    listOf("profile-update-interval", "profile-web-page-url", "support-url", "announce", "content-disposition", "profile-title", "subscription-userinfo").mapNotNull { name -> connection.getHeaderField(name)?.take(4096)?.let { name to it } }.toMap())
             } finally { connection.disconnect() }
         }
         throw Failure("Слишком много перенаправлений")
