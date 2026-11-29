@@ -29,6 +29,7 @@ object SubscriptionClient {
 
     fun fetch(context: android.content.Context, url: String): List<String> {
         val headers = deviceHeaders(context)
+        Diagnostics.record(context, Diagnostics.Event.HWID_OK)
         var current = url.trim()
         repeat(6) {
             if (!validUrl(current)) throw Failure("Недопустимый адрес подписки или перенаправления")
@@ -42,6 +43,7 @@ object SubscriptionClient {
                 connection.setRequestProperty("User-Agent", "SEYRO-Android/2.0")
                 headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
                 val code = connection.responseCode
+                Diagnostics.record(context, Diagnostics.Event.HTTP, code)
                 if (code in setOf(301, 302, 303, 307, 308)) {
                     val location = connection.getHeaderField("Location") ?: throw Failure("Пустое перенаправление")
                     current = URI(current).resolve(location).toString()
