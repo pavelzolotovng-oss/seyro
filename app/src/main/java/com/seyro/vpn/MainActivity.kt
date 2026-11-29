@@ -73,10 +73,10 @@ class MainActivity : ComponentActivity() {
   if (result.resultCode == android.app.Activity.RESULT_OK) startSelectedVpn()
   else vpnMessage = "Разрешение VPN не предоставлено"
  }
- private fun startSelectedVpn() {
+ private fun startSelectedVpn(switching: Boolean = false, requestedLink: String? = null) {
   try {
    val store = ServerStore(this)
-   val link = requireNotNull(store.selected())
+   val link = requireNotNull(requestedLink ?: store.selected())
    val prefs = getSharedPreferences("vpn_settings", MODE_PRIVATE)
    val mtu = prefs.getString("mtu", "Авто")?.toIntOrNull()?.takeIf { it in listOf(1280, 1400, 1500) } ?: 1500
    val dns = prefs.getString("dns", "Авто")?.takeIf { it in listOf("1.1.1.1", "8.8.8.8") } ?: "1.1.1.1"
@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
     prefs.getBoolean("bypass_ru", true), prefs.getBoolean("bypass_lan", true))
    check(android.net.VpnService.prepare(this) == null)
    startForegroundService(Intent(this, SeyroVpnService::class.java)
-    .setAction(SeyroVpnService.START).putExtra(SeyroVpnService.CONFIG, config)
+    .setAction(if (switching) SeyroVpnService.SWITCH else SeyroVpnService.START).putExtra(SeyroVpnService.CONFIG, config)
     .putExtra(SeyroVpnService.FALLBACK, fallback?.config)
     .putExtra(SeyroVpnService.RECONNECT, prefs.getBoolean("reconnect", true))
     .putExtra(SeyroVpnService.MTU, mtu).putExtra(SeyroVpnService.DNS, dns)
@@ -185,7 +185,7 @@ class MainActivity : ComponentActivity() {
      kotlinx.coroutines.delay(1000)
     }
    }
-   val active = vpnState in listOf("Подключение…", "Ядро запущено", "Подключено", "VPN: нет ответа")
+   val active = vpnState in listOf("Переключение сервера…", "Подключение…", "Ядро запущено", "Подключено", "VPN: нет ответа")
    val store = remember { ServerStore(this@MainActivity) }
    val subscriptionPrefs = remember { getSharedPreferences("subscription", MODE_PRIVATE) }
    var servers by remember { mutableStateOf(store.servers()) }
@@ -310,7 +310,7 @@ class MainActivity : ComponentActivity() {
         if (servers.isEmpty()) Text("Нет загруженных серверов")
         servers.forEach { link ->
          Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-          RadioButton(selected = selected == link, enabled = !active && vpnState != "Отключение…" && !permissionPending, onClick = { store.select(link) })
+          RadioButton(selected = selected == link, enabled = vpnState !in listOf("Подключение…", "Ядро запущено", "Переключение сервера…", "Отключение…") && !permissionPending, onClick = { if (selected != link) { if (active) startSelectedVpn(switching = true, requestedLink = link) else store.select(link) } })
           Text(ServerStore.label(link))
          }
         }
