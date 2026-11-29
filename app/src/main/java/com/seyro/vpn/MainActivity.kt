@@ -78,6 +78,18 @@ class MainActivity : ComponentActivity() {
   val installedVersion = installedInfo.versionName ?: "—"
   setContent {
    val prefs = remember { getSharedPreferences("vpn_settings", MODE_PRIVATE) }
+   val store = remember { ServerStore(this@MainActivity) }
+   val subscriptionPrefs = remember { getSharedPreferences("subscription", MODE_PRIVATE) }
+   var servers by remember { mutableStateOf(store.servers()) }
+   var selected by remember { mutableStateOf(store.selected()) }
+   DisposableEffect(subscriptionPrefs) {
+    val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+     servers = store.servers()
+     selected = store.selected()
+    }
+    subscriptionPrefs.registerOnSharedPreferenceChangeListener(listener)
+    onDispose { subscriptionPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+   }
    var theme by remember { mutableStateOf(prefs.getString("theme", "Системная") ?: "Системная") }
    val dark = theme == "Тёмная" || (theme == "Системная" && androidx.compose.foundation.isSystemInDarkTheme())
    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
@@ -104,7 +116,7 @@ class MainActivity : ComponentActivity() {
         OutlinedCard(Modifier.fillMaxWidth()) {
          Column(Modifier.padding(16.dp)) {
           Text("Сервер", style = MaterialTheme.typography.titleMedium)
-          Text("Не выбран")
+          Text(selected?.let { ServerStore.label(it) } ?: "Не выбран")
           Text("Задержка: —")
           TextButton(onClick = { page = 1 }) { Text("Выбрать сервер") }
          }
@@ -117,8 +129,13 @@ class MainActivity : ComponentActivity() {
        }
        1 -> {
         Text("Серверы", style = MaterialTheme.typography.titleLarge)
-        Text("Нет загруженных серверов")
-        Text("Список IN будет получен из подписки SEYRO.")
+        if (servers.isEmpty()) Text("Нет загруженных серверов")
+        servers.forEach { link ->
+         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+          RadioButton(selected = selected == link, onClick = { store.select(link) })
+          Text(ServerStore.label(link))
+         }
+        }
         Button(onClick = { page = 2 }) { Text("Управление подпиской") }
        }
        2 -> SubscriptionScreen(this@MainActivity)
