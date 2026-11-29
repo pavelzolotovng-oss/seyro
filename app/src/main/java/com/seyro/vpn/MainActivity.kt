@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
     Scaffold(bottomBar = {
      NavigationBar {
       listOf("Главная", "Серверы", "Подписка", "Настройки").forEachIndexed { i, name ->
-       NavigationBarItem(selected = page == i || (page == 4 && i == 3), onClick = { page = i }, icon = { Text(listOf("⌂","◎","◇","⚙")[i]) }, label = { Text(name) })
+       NavigationBarItem(selected = page == i || (page == 4 && i == 3), onClick = { page = i }, icon = { SeyroIcon(listOf(SeyroGlyph.HOME, SeyroGlyph.SERVERS, SeyroGlyph.SUBSCRIPTION, SeyroGlyph.SETTINGS)[i]) }, label = { Text(name) })
       }
      }
     }) { padding ->
@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity() {
             else -> MaterialTheme.colorScheme.onPrimary
            })) {
            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("⏻", style = MaterialTheme.typography.displaySmall)
+            SeyroIcon(SeyroGlyph.POWER, Modifier.size(44.dp))
             Text(if (active) "Отключить" else "Подключить")
            }
           }
