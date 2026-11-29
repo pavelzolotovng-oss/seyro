@@ -97,7 +97,7 @@ class SeyroVpnService : VpnService() {
                 Diagnostics.record(this, Diagnostics.Event.VPN_OK)
                 getSystemService(NotificationManager::class.java).notify(ID, notification("Ядро запущено"))
                 var currentConfig = config
-                var reachable = TunnelProbe.check(this)
+                var reachable = TunnelProbe.check(this) { stopping }
                 val alternate = intent.getStringExtra(FALLBACK)
                 if (!reachable && !stopping && alternate != null) {
                     Diagnostics.record(this, Diagnostics.Event.TRAFFIC_FAIL)
@@ -108,7 +108,7 @@ class SeyroVpnService : VpnService() {
                     if (!stopping) {
                         currentConfig = replacement.toString()
                         XrayEngine.startTun(currentConfig, tun.descriptor())
-                        if (!stopping) reachable = TunnelProbe.check(this)
+                        if (!stopping) reachable = TunnelProbe.check(this) { stopping }
                     }
                 }
                 if (!reachable && !stopping && intent.getBooleanExtra(RECONNECT, true)) {
@@ -117,7 +117,7 @@ class SeyroVpnService : VpnService() {
                     if (XrayEngine.running()) XrayEngine.stop()
                     if (!stopping) {
                         XrayEngine.startTun(currentConfig, tun.descriptor())
-                        if (!stopping) reachable = TunnelProbe.check(this)
+                        if (!stopping) reachable = TunnelProbe.check(this) { stopping }
                     }
                 }
                 if (!stopping) {
@@ -144,13 +144,13 @@ class SeyroVpnService : VpnService() {
         val tick = Runnable {
             if (!stopping) {
                 try {
-                    var reachable = XrayEngine.running() && TunnelProbe.check(this)
+                    var reachable = XrayEngine.running() && TunnelProbe.check(this) { stopping }
                     if (recovery.shouldRetry(reachable, reconnect, stopping, android.os.SystemClock.elapsedRealtime())) {
                         Diagnostics.record(this, Diagnostics.Event.RECONNECT)
                         if (XrayEngine.running()) XrayEngine.stop()
                         if (!stopping) {
                             XrayEngine.startTun(config, tun.descriptor())
-                            if (!stopping) reachable = TunnelProbe.check(this)
+                            if (!stopping) reachable = TunnelProbe.check(this) { stopping }
                         }
                         if (reachable) recovery.resetFailures()
                     }
