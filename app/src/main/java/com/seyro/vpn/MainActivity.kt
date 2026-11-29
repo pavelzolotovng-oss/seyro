@@ -140,7 +140,7 @@ class MainActivity : ComponentActivity() {
   setContent {
    val prefs = remember { getSharedPreferences("vpn_settings", MODE_PRIVATE) }
    val vpnState by SeyroVpnService.state.collectAsState()
-   val active = vpnState == "Подключение…" || vpnState == "Ядро запущено"
+   val active = vpnState in listOf("Подключение…", "Ядро запущено", "Подключено", "VPN: нет ответа")
    val store = remember { ServerStore(this@MainActivity) }
    val subscriptionPrefs = remember { getSharedPreferences("subscription", MODE_PRIVATE) }
    var servers by remember { mutableStateOf(store.servers()) }
@@ -172,7 +172,7 @@ class MainActivity : ComponentActivity() {
       when(screen) {
        0 -> {
         val targetColor = when (vpnState) {
-         "Ядро запущено" -> androidx.compose.ui.graphics.Color(0xFF16834B)
+         "Подключено" -> androidx.compose.ui.graphics.Color(0xFF16834B)
          "Подключение…", "Отключение…" -> MaterialTheme.colorScheme.tertiary
          "Ошибка запуска VPN" -> MaterialTheme.colorScheme.error
          else -> MaterialTheme.colorScheme.primary
@@ -221,7 +221,8 @@ class MainActivity : ComponentActivity() {
           }
           if (vpnMessage.isNotEmpty()) Text(vpnMessage, color = MaterialTheme.colorScheme.error)
           if (selected == null) Text(if (servers.isEmpty()) "Добавьте подписку для подключения" else "Выберите сервер для подключения", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-          if (vpnState == "Ядро запущено") Text("Прохождение трафика не проверено")
+          if (vpnState == "Ядро запущено") Text("Проверяем доступность HTTPS")
+          if (vpnState == "VPN: нет ответа") Text("Ядро работает, но проверка HTTPS не пройдена")
          }
         }
         OutlinedCard(Modifier.fillMaxWidth()) {
