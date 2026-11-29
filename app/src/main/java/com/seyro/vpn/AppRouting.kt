@@ -19,7 +19,7 @@ fun AppRouting(context: Context) {
    .filter { it.first != context.packageName }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
  }
  Text("Исключения приложений", style = MaterialTheme.typography.titleLarge)
- Text("Выбранные приложения будут работать напрямую после подключения VPN-ядра.")
+ Text("Выбранные приложения исключаются из VPN при следующем подключении.")
  Text("Выбрано: " + selected.size)
  OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Поиск приложения") }, singleLine = true, modifier = Modifier.fillMaxWidth())
  TextButton(onClick = { selected = emptySet(); prefs.edit().remove("excluded_apps").apply() }) { Text("Сбросить исключения") }
