@@ -54,7 +54,12 @@ class SeyroVpnService : VpnService() {
         try {
             check(!stopping)
             check(prepare(this) == null) { "VPN permission required" }
-            val config = requireNotNull(intent.getStringExtra(CONFIG))
+            val root = org.json.JSONObject(requireNotNull(intent.getStringExtra(CONFIG)))
+            val geo = GeoAssets.prepare(this)
+            val env = root.optJSONObject("env") ?: org.json.JSONObject()
+            env.put("xray.location.asset", geo.absolutePath)
+            root.put("env", env)
+            val config = root.toString()
             val mtu = intent.getIntExtra(MTU, 1500)
             require(mtu in listOf(1280, 1400, 1500))
             val dns = intent.getStringExtra(DNS) ?: "1.1.1.1"
