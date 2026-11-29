@@ -69,6 +69,31 @@ jobs:
         with:
           name: seyro-apk
           path: seyro.apk
+      - name: Build upgrade test fixtures
+        run: |
+          test "$SEYRO_VERSION_CODE" -gt 1
+          SEYRO_VERSION_CODE="$((SEYRO_VERSION_CODE - 1))" gradle --no-daemon :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk baseline.apk
+          gradle --no-daemon :app:assembleReleaseAndroidTest
+          cp app/build/outputs/apk/androidTest/release/app-release-androidTest.apk upgrade-test.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android emulator upgrade integration
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash ci/test-upgrade.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seyro-emulator-results
+          path: emulator-results/
       - name: Publish APK
         if: github.ref == 'refs/heads/main'
         env:
