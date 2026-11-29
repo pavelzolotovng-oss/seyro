@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
    val mtu = prefs.getString("mtu", "Авто")?.toIntOrNull()?.takeIf { it in listOf(1280, 1400, 1500) } ?: 1500
    val dns = prefs.getString("dns", "Авто")?.takeIf { it in listOf("1.1.1.1", "8.8.8.8") } ?: "1.1.1.1"
    val excluded = ArrayList(prefs.getStringSet("excluded_apps", emptySet()).orEmpty())
-   val config = XrayConfig.fromLink(link, mtu)
+   val config = XrayConfig.fromLink(link, mtu, prefs.getBoolean("bypass_ru", true), prefs.getBoolean("bypass_lan", true))
    check(android.net.VpnService.prepare(this) == null)
    startForegroundService(Intent(this, SeyroVpnService::class.java)
     .setAction(SeyroVpnService.START).putExtra(SeyroVpnService.CONFIG, config)
