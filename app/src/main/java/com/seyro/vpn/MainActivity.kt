@@ -394,7 +394,7 @@ class MainActivity : ComponentActivity() {
        }
        3 -> {
         Text("Настройки", style = MaterialTheme.typography.titleLarge)
-        VpnSettings(this@MainActivity, onAppRouting = { page = 4 })
+        VpnSettings(this@MainActivity, onAppRouting = { page = 4 }, onTransportChanged = { if (vpnState in listOf("Подключено", "VPN: нет ответа")) startSelectedVpn(switching = true) })
         SettingsCategory("Оформление") {
         listOf("Системная", "Светлая", "Тёмная").forEach { option ->
          Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
