@@ -1,33 +1,96 @@
 package com.seyro.vpn
+
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.seyro.vpn.updates.*
+import java.io.File
+
 object CoreEndpoints {
  const val SITE = "https://seyro.link"
  const val SUBSCRIPTIONS = "https://sub.seyro.link"
 }
 class MainActivity : ComponentActivity() {
+ private var status by mutableStateOf("Проверка не выполнена")
+ private var busy by mutableStateOf(false)
+ private var release by mutableStateOf<ReleaseInfo?>(null)
+ private var apk by mutableStateOf<File?>(null)
+ @Suppress("DEPRECATION")
+ private fun checkUpdate() {
+  if (busy) return
+  busy = true
+  status = "Проверка обновлений..."
+  Thread {
+   val result = runCatching {
+    val info = packageManager.getPackageInfo(packageName, 0)
+    ReleaseChecker.check(if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong())
+   }
+   runOnUiThread {
+    busy = false
+    result.onSuccess { release = it; apk = null; status = if (it == null) "Установлена актуальная версия" else "Доступна версия " + it.versionName }
+    result.onFailure { status = "Не удалось проверить обновления" }
+   }
+  }.start()
+ }
+ private fun download() {
+  val item = release ?: return
+  if (busy) return
+  busy = true
+  status = "Загрузка..."
+  Thread {
+   val result = runCatching { ApkDownloader.download(applicationContext, item) }
+   runOnUiThread {
+    busy = false
+    result.onSuccess { apk = it; status = "Обновление готово к установке" }
+    result.onFailure { status = "Ошибка загрузки или проверки APK" }
+   }
+  }.start()
+ }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
-  setContent { MaterialTheme { Home { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CoreEndpoints.SITE))) } } }
- }
-}
-@Composable fun Home(openSite: () -> Unit) {
- Surface(modifier = Modifier.fillMaxSize()) {
-  Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-   Text("SEYRO VPN", style = MaterialTheme.typography.headlineLarge)
-   Text("Техническая сборка 2.0")
-   Text("VPN-ядро пока не подключено")
-   Button(onClick = {}, enabled = false) { Text("Подключиться") }
-   OutlinedButton(onClick = openSite) { Text("Личный кабинет SEYRO") }
-   Text("Маршрутизация РФ: в разработке")
+  setContent {
+   MaterialTheme {
+    var page by remember { mutableStateOf(0) }
+    Scaffold(bottomBar = {
+     NavigationBar {
+      listOf("Главная", "Подписка", "Настройки").forEachIndexed { i, name ->
+       NavigationBarItem(selected = page == i, onClick = { page = i }, icon = { Text(listOf("⌂","◇","⚙")[i]) }, label = { Text(name) })
+      }
+     }
+    }) { padding ->
+     Column(Modifier.padding(padding).padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+      Text("SEYRO VPN", style = MaterialTheme.typography.headlineLarge)
+      when(page) {
+       0 -> { Text("Не подключено"); Button(onClick = {}, enabled = false) { Text("Подключиться") }; Text("VPN-ядро в разработке") }
+       1 -> { Text("Подписка SEYRO"); OutlinedButton(onClick = { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CoreEndpoints.SITE))) }) { Text("Личный кабинет") } }
+       2 -> {
+        Text("Настройки", style = MaterialTheme.typography.titleLarge)
+        Text("Маршрутизация, DNS, MTU и протоколы — в разработке")
+        HorizontalDivider()
+        Text("Обновления приложения")
+        Text(status)
+        Button(onClick = { checkUpdate() }, enabled = !busy) { Text("Проверить обновления") }
+        if (release != null && apk == null) Button(onClick = { download() }, enabled = !busy) { Text("Скачать APK") }
+        if (apk != null) Button(onClick = {
+         val file = apk; val item = release
+         if (file != null && item != null) runCatching { ApkInstaller.request(this@MainActivity, file, item) }.onFailure { status = "Ошибка установки" }
+        }) { Text("Установить обновление") }
+       }
+      }
+     }
+    }
+   }
   }
+  checkUpdate()
  }
 }
