@@ -287,14 +287,11 @@ class MainActivity : ComponentActivity() {
           if (vpnState == "VPN: нет ответа") Text("Нет доступа через VPN", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
          }
         }
-        OutlinedCard(Modifier.fillMaxWidth()) {
-         Column(Modifier.padding(12.dp)) {
+        OutlinedCard(onClick = { page = if (servers.isEmpty()) 2 else 1 }, modifier = Modifier.fillMaxWidth()) {
+         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text("Выбранный сервер", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          Text(selected?.let { ServerStore.label(it) } ?: if (servers.isEmpty()) "Нет серверов" else "Не выбран", style = MaterialTheme.typography.titleLarge)
-          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-           Text("HTTPS: " + (if (vpnState == "Подключено") latencyMs?.let { "$it мс" } ?: "—" else "—"), style = MaterialTheme.typography.bodySmall)
-           TextButton(onClick = { page = if (servers.isEmpty()) 2 else 1 }) { Text(if (servers.isEmpty()) "Добавить подписку" else "Выбрать сервер") }
-          }
+          Text(selected?.let { ServerStore.label(it) } ?: if (servers.isEmpty()) "Нет серверов" else "Не выбран", modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLarge)
+          Text("HTTPS: " + (if (vpnState == "Подключено") latencyMs?.let { "$it мс" } ?: "—" else "—"), style = MaterialTheme.typography.bodySmall)
          }
         }
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
