@@ -59,9 +59,13 @@ class MainActivity : ComponentActivity() {
    if (candidate == null) { Diagnostics.record(this, Diagnostics.Event.NO_PROFILE); vpnMessage = "Нет подходящего профиля для выбранного транспорта"; return }
    Diagnostics.record(this, if (candidate.transport == "xhttp") Diagnostics.Event.XHTTP else Diagnostics.Event.TCP)
    val config = candidate.config
+   val fallback = TransportSelector.fallback(candidate, store.servers(),
+    prefs.getString("protocol", "Авто") ?: "Авто", mtu,
+    prefs.getBoolean("bypass_ru", true), prefs.getBoolean("bypass_lan", true))
    check(android.net.VpnService.prepare(this) == null)
    startForegroundService(Intent(this, SeyroVpnService::class.java)
     .setAction(SeyroVpnService.START).putExtra(SeyroVpnService.CONFIG, config)
+    .putExtra(SeyroVpnService.FALLBACK, fallback?.config)
     .putExtra(SeyroVpnService.MTU, mtu).putExtra(SeyroVpnService.DNS, dns)
     .putStringArrayListExtra(SeyroVpnService.EXCLUDED, excluded))
    store.select(candidate.link)
