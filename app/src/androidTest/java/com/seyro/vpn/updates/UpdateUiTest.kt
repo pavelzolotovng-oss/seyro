@@ -22,7 +22,18 @@ class UpdateUiTest {
             assertNotNull("Missing button: $label", item)
             item.click()
         }
-        click("Настройки")
+        device.wakeUp()
+        device.executeShellCommand("wm dismiss-keyguard")
+        context.startActivity(launch)
+        assertTrue("SEYRO activity not visible", device.wait(Until.hasObject(By.pkg(context.packageName).depth(0)), 60000))
+        val settings = device.wait(Until.findObject(By.text("Настройки")), 60000)
+        if (settings != null) {
+            settings.click()
+        } else {
+            val description = device.wait(Until.findObject(By.desc("Настройки")), 10000)
+            assertNotNull("Missing settings navigation", description)
+            description.click()
+        }
         fun reveal(label: String) {
             repeat(12) {
                 if (device.hasObject(By.text(label))) return
