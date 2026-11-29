@@ -204,8 +204,12 @@ class SeyroVpnService : VpnService() {
         return START_NOT_STICKY
     }
 
+    private var monitoredConfig: String? = null
+
     private fun switchServer(intent: Intent) {
         if (stopping) return
+        val previous = monitoredConfig
+        val previousLink = intent.getStringExtra("previous_link")
         try {
             val root = org.json.JSONObject(requireNotNull(intent.getStringExtra(CONFIG)))
             val geo = GeoAssets.prepare(this)
@@ -242,6 +246,7 @@ class SeyroVpnService : VpnService() {
                 reachable = TunnelProbe.check(this) { stopping }
             }
             if (stopping) return
+            if (!reachable) error("New server unreachable")
             recovery.resetFailures()
             val status = if (reachable) "Подключено" else "VPN: нет ответа"
             if (reachable) connectedSince.value = android.os.SystemClock.elapsedRealtime()
@@ -251,6 +256,25 @@ class SeyroVpnService : VpnService() {
             startMonitor(config, intent.getBooleanExtra(RECONNECT, true))
         } catch (failure: Exception) {
             Diagnostics.detail(this, "Server switch: " + failure.javaClass.simpleName)
+            if (!stopping && previous != null) {
+                val restored = runCatching {
+                    if (XrayEngine.running()) XrayEngine.stop()
+                    XrayEngine.startTun(previous, tun.descriptor())
+                    appliedRouting = null
+                    syncRouting()
+                    val reachable = TunnelProbe.check(this) { stopping }
+                    if (stopping) return@runCatching false
+                    previousLink?.let { runCatching { ServerStore(this).select(it) } }
+                    val status = if (reachable) "Подключено" else "VPN: нет ответа"
+                    state.value = status
+                    if (reachable) connectedSince.value = android.os.SystemClock.elapsedRealtime()
+                    getSystemService(NotificationManager::class.java).notify(ID, notification(status))
+                    startStats(routingPort)
+                    startMonitor(previous, intent.getBooleanExtra(RECONNECT, true))
+                    true
+                }.getOrDefault(false)
+                if (restored) return
+            }
             shutdown()
             if (!stopping) state.value = "Ошибка запуска VPN"
             stopSelf()
@@ -258,6 +282,7 @@ class SeyroVpnService : VpnService() {
     }
 
     private fun startMonitor(config: String, reconnect: Boolean) {
+        monitoredConfig = config
         monitor?.cancel(false)
         val tick = Runnable {
             if (!stopping) {
