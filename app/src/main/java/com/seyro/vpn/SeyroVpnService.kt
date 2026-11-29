@@ -12,8 +12,11 @@ class SeyroVpnService : VpnService() {
     private val tun by lazy { TunController(this) }
     private var protector: SocketProtector? = null
     private var ownsCore = false
-    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val worker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     @Volatile private var stopping = false
+    private var monitor: java.util.concurrent.ScheduledFuture<*>? = null
+    private var failures = 0
+    private var lastRecovery = -120000L
 
     companion object {
         val state = kotlinx.coroutines.flow.MutableStateFlow("Не подключено")
@@ -121,6 +124,7 @@ class SeyroVpnService : VpnService() {
                     Diagnostics.record(this, if (reachable) Diagnostics.Event.TRAFFIC_OK else Diagnostics.Event.TRAFFIC_FAIL)
                     state.value = status
                     getSystemService(NotificationManager::class.java).notify(ID, notification(status))
+                    startMonitor(currentConfig, intent.getBooleanExtra(RECONNECT, true))
                 }
             }
         } catch (failure: Throwable) {
@@ -134,9 +138,51 @@ class SeyroVpnService : VpnService() {
         return START_NOT_STICKY
     }
 
+    private fun startMonitor(config: String, reconnect: Boolean) {
+        monitor?.cancel(false)
+        monitor = worker.scheduleWithFixedDelay({
+            if (!stopping) {
+                try {
+                    var reachable = XrayEngine.running() && TunnelProbe.check(this)
+                    failures = if (reachable) 0 else (failures + 1).coerceAtMost(2)
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (!reachable && reconnect && failures >= 2 && now - lastRecovery >= 120000 && !stopping) {
+                        lastRecovery = now
+                        Diagnostics.record(this, Diagnostics.Event.RECONNECT)
+                        if (XrayEngine.running()) XrayEngine.stop()
+                        if (!stopping) {
+                            XrayEngine.startTun(config, tun.descriptor())
+                            if (!stopping) reachable = TunnelProbe.check(this)
+                        }
+                        failures = if (reachable) 0 else 2
+                    }
+                    if (!stopping) {
+                        val status = if (reachable) "Подключено" else "VPN: нет ответа"
+                        if (state.value != status) {
+                            Diagnostics.record(this, if (reachable) Diagnostics.Event.TRAFFIC_OK else Diagnostics.Event.TRAFFIC_FAIL)
+                            state.value = status
+                            getSystemService(NotificationManager::class.java).notify(ID, notification(status))
+                        }
+                    }
+                } catch (failure: Exception) {
+                    // Do not reuse a potentially invalid descriptor after a native failure.
+                    if (!stopping) {
+                        Diagnostics.record(this, Diagnostics.Event.VPN_FAIL)
+                        stopping = true
+                        shutdown()
+                        state.value = "Ошибка запуска VPN"
+                        stopSelf()
+                    }
+                }
+            }
+        }, 30, 30, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
     private fun shutdown() {
+        monitor?.cancel(false)
+        monitor = null
         if (ownsCore) {
-            runCatching { if (XrayEngine.running()) XrayEngine.stop() }
+            runCatching { XrayEngine.stop() }
                 .onFailure { Log.e("SeyroVpnService", "Core stop failed") }
             ownsCore = false
         }
