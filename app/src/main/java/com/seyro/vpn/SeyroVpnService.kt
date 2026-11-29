@@ -20,6 +20,7 @@ class SeyroVpnService : VpnService() {
         const val START = "com.seyro.vpn.START"
         const val STOP = "com.seyro.vpn.STOP"
         const val CONFIG = "xray_config"
+        const val FALLBACK = "fallback_config"
         const val MTU = "mtu"
         const val DNS = "dns"
         const val EXCLUDED = "excluded_apps"
@@ -90,7 +91,19 @@ class SeyroVpnService : VpnService() {
                 state.value = "Ядро запущено"
                 Diagnostics.record(this, Diagnostics.Event.VPN_OK)
                 getSystemService(NotificationManager::class.java).notify(ID, notification("Ядро запущено"))
-                val reachable = TunnelProbe.check(this)
+                var reachable = TunnelProbe.check(this)
+                val alternate = intent.getStringExtra(FALLBACK)
+                if (!reachable && !stopping && alternate != null) {
+                    Diagnostics.record(this, Diagnostics.Event.TRAFFIC_FAIL)
+                    Diagnostics.record(this, Diagnostics.Event.FALLBACK)
+                    val replacement = org.json.JSONObject(alternate)
+                    replacement.put("env", org.json.JSONObject(env.toString()))
+                    XrayEngine.stop()
+                    if (!stopping) {
+                        XrayEngine.startTun(replacement.toString(), tun.descriptor())
+                        if (!stopping) reachable = TunnelProbe.check(this)
+                    }
+                }
                 if (!stopping) {
                     val status = if (reachable) "Подключено" else "VPN: нет ответа"
                     Diagnostics.record(this, if (reachable) Diagnostics.Event.TRAFFIC_OK else Diagnostics.Event.TRAFFIC_FAIL)
@@ -102,7 +115,7 @@ class SeyroVpnService : VpnService() {
             Diagnostics.record(this, Diagnostics.Event.VPN_FAIL)
             Log.e("SeyroVpnService", "VPN startup failed: " + failure.javaClass.simpleName)
             shutdown()
-            state.value = "Ошибка запуска VPN"
+            if (!stopping) state.value = "Ошибка запуска VPN"
             stopSelf()
         }
         }
