@@ -308,10 +308,41 @@ class MainActivity : ComponentActivity() {
        1 -> {
         Text("Серверы", style = MaterialTheme.typography.titleLarge)
         if (servers.isEmpty()) Text("Нет загруженных серверов")
+        val reachability = remember { mutableStateMapOf<String, Long>() }
+        LaunchedEffect(servers, vpnState) {
+         while (true) {
+          for (link in servers) {
+           reachability[link] = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+             val config = org.json.JSONObject(XrayConfig.fromLink(link, 1500, false, false))
+             val endpoint = config.getJSONArray("outbounds").getJSONObject(0).getJSONObject("settings").getJSONArray("vnext").getJSONObject(0)
+             val manager = getSystemService(android.net.ConnectivityManager::class.java)
+             val network = manager.allNetworks.firstOrNull { n ->
+              manager.getNetworkCapabilities(n)?.let { it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN) && it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) } == true
+             } ?: error("No physical network")
+             val address = network.getAllByName(endpoint.getString("address")).first()
+             network.socketFactory.createSocket().use { socket ->
+              val start = android.os.SystemClock.elapsedRealtime()
+              socket.connect(java.net.InetSocketAddress(address, endpoint.getInt("port")), 2500)
+              (android.os.SystemClock.elapsedRealtime() - start).coerceAtLeast(1L)
+             }
+            }.getOrDefault(-1L)
+           }
+          }
+          kotlinx.coroutines.delay(30000)
+         }
+        }
         servers.forEach { link ->
-         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-          RadioButton(selected = selected == link, enabled = vpnState !in listOf("Подключение…", "Ядро запущено", "Переключение сервера…", "Отключение…") && !permissionPending, onClick = { if (selected != link) { if (active) startSelectedVpn(switching = true, requestedLink = link) else store.select(link) } })
-          Text(ServerStore.label(link))
+         val ping = reachability[link]
+         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+          RadioButton(selected = selected == link, enabled = !active && vpnState != "Отключение…" && !permissionPending, onClick = { store.select(link) })
+          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+           Text(ServerStore.label(link))
+           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(when { selected == link && vpnState == "Подключено" -> "● Подключено"; ping == null -> "Проверка…"; ping > 0 -> "● Доступен"; else -> "● Недоступен" }, style = MaterialTheme.typography.labelSmall, color = when { selected == link && vpnState == "Подключено" || ping != null && ping > 0 -> Color(0xFF20D990); ping == -1L -> MaterialTheme.colorScheme.error; else -> MaterialTheme.colorScheme.onSurfaceVariant })
+            Text(if (ping != null && ping > 0) "$ping мс" else "—", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+           }
+          }
          }
         }
        }
