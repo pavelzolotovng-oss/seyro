@@ -82,7 +82,16 @@ fun SubscriptionScreen(context: Context) {
     Text("Лимит: " + (total?.let { if (it == 0L) "Безлимит" else gb(it.toDouble()) } ?: "Нет данных"))
     if (upload != null && download != null && total != null && total > 0L) {
      val used = upload.toDouble() + download.toDouble()
-     LinearProgressIndicator(progress = { (used / total).coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth())
+     val fraction = (used / total).coerceIn(0.0, 1.0).toFloat()
+     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+      Text("Израсходовано", style = MaterialTheme.typography.labelMedium)
+      Text(String.format(java.util.Locale.getDefault(), "%.1f%%", used / total * 100), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+     }
+     Surface(modifier = Modifier.fillMaxWidth().height(12.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)) {
+      Box(Modifier.fillMaxSize()) {
+       if (fraction > 0f) Surface(modifier = Modifier.fillMaxHeight().fillMaxWidth(fraction), shape = androidx.compose.foundation.shape.RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary) {}
+      }
+     }
      Text("Осталось: " + gb((total - used).coerceAtLeast(0.0)))
     }
     HorizontalDivider()
