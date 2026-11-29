@@ -18,10 +18,12 @@ fun SubscriptionScreen(context: Context) {
  var saved by remember { mutableStateOf(prefs.contains("url")) }
  var url by remember { mutableStateOf("") }
  var message by remember { mutableStateOf("") }
+ var confirmRemove by remember { mutableStateOf(false) }
+ var invalid by remember { mutableStateOf(false) }
  Text("Подписка SEYRO", style = MaterialTheme.typography.titleLarge)
  Text(if (saved) "Ссылка сохранена" else "Подписка не добавлена")
- OutlinedTextField(value = url, onValueChange = { url = it; message = "" },
-  label = { Text("Ссылка подписки") }, singleLine = true,
+ OutlinedTextField(value = url, onValueChange = { url = it; message = ""; invalid = false },
+  label = { Text("Ссылка подписки") }, singleLine = true, isError = invalid,
   visualTransformation = PasswordVisualTransformation(),
   keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
   modifier = Modifier.fillMaxWidth())
@@ -38,16 +40,23 @@ fun SubscriptionScreen(context: Context) {
    saved = true
    url = ""
    message = "Ссылка сохранена. Загрузка серверов пока не подключена."
-  } else message = "Введите HTTPS-ссылку подписки SEYRO."
+  } else { invalid = true; message = "Введите HTTPS-ссылку подписки SEYRO." }
  }, enabled = url.isNotBlank()) { Text("Сохранить") }
- if (saved) OutlinedButton(onClick = {
-  prefs.edit().remove("url").apply()
-  saved = false
-  message = "Подписка удалена"
- }) { Text("Удалить подписку") }
+ if (saved) OutlinedButton(onClick = { confirmRemove = true }) { Text("Удалить подписку") }
+ if (confirmRemove) AlertDialog(onDismissRequest = { confirmRemove = false },
+  title = { Text("Удалить подписку?") },
+  text = { Text("Сохранённая ссылка будет удалена с этого устройства.") },
+  confirmButton = { TextButton(onClick = {
+   prefs.edit().remove("url").apply()
+   saved = false
+   confirmRemove = false
+   message = "Подписка удалена"
+  }) { Text("Удалить") } },
+  dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Отмена") } })
  if (message.isNotEmpty()) Text(message)
  OutlinedButton(onClick = {
-  context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CoreEndpoints.SITE)))
+  runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CoreEndpoints.SITE))) }
+   .onFailure { message = "Не удалось открыть личный кабинет" }
  }) { Text("Личный кабинет") }
  Text("Срок действия и список серверов появятся после подключения CORE.", style = MaterialTheme.typography.bodySmall)
 }
