@@ -58,7 +58,7 @@ fun SubscriptionScreen(context: Context) {
    } finally { loading = false }
   }
  }
- Text("Подписка SEYRO", style = MaterialTheme.typography.titleLarge)
+ Text("Подписка", style = MaterialTheme.typography.titleLarge)
  if (!saved) Text("Добавьте подписку или зарегистрируйтесь", color = MaterialTheme.colorScheme.onSurfaceVariant)
  if (saved) {
   val fields = info.orEmpty().split(';').mapNotNull { part ->
@@ -73,7 +73,7 @@ fun SubscriptionScreen(context: Context) {
   Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     val title = profileTitle?.let { SubscriptionMetadata.decode(it) }
-    Text(title?.take(100)?.takeIf { it.isNotBlank() } ?: "Подписка SEYRO", style = MaterialTheme.typography.titleMedium)
+    Text(title?.take(100)?.takeIf { it.isNotBlank() } ?: "Подписка", style = MaterialTheme.typography.titleMedium)
     Text("Окончание: " + (expiry?.let { java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it * 1000)) } ?: "Нет данных"))
     if (expiry != null) Text(if (expiry * 1000 <= System.currentTimeMillis()) "Срок истёк" else "Осталось дней: " + kotlin.math.ceil((expiry * 1000 - System.currentTimeMillis()) / 86400000.0).toLong())
     HorizontalDivider()
