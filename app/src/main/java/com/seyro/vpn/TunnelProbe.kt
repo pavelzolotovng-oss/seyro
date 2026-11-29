@@ -16,17 +16,24 @@ object TunnelProbe {
             if (cancelled()) return false
             val network = manager.activeNetwork
             if (network != null && manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) {
-                val ok = evaluate(true) {
+                val ok = try {
             val connection = network.openConnection(URL("https://connectivitycheck.gstatic.com/generate_204")) as HttpsURLConnection
             try {
                 connection.connectTimeout = 4000
                 connection.readTimeout = 4000
                 connection.instanceFollowRedirects = false
                 connection.useCaches = false
-                connection.responseCode
+                val code = connection.responseCode
+                Diagnostics.detail(context, "HTTPS: HTTP $code")
+                code == 204
             } finally { connection.disconnect() }
+                } catch (e: Exception) {
+                    Diagnostics.detail(context, "HTTPS: ${e.javaClass.simpleName}")
+                    false
                 }
                 if (ok) return true
+            } else {
+                Diagnostics.detail(context, "VPN network: not active")
             }
             if (attempt < 3 && !cancelled()) Thread.sleep(1500)
         }
