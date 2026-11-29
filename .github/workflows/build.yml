@@ -11,6 +11,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     env:
       SEYRO_VERSION_CODE: ${{ github.run_number }}
       SEYRO_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -115,7 +116,8 @@ jobs:
           gh release create "$tag" seyro.apk --target "$GITHUB_SHA" --title "SEYRO alpha $GITHUB_RUN_NUMBER" --notes "Signed alpha test build." --prerelease
           jq -n --argjson code "$SEYRO_VERSION_CODE" --arg name "2.0.$SEYRO_VERSION_CODE-alpha" --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/seyro.apk" --arg sha "$(sha256sum seyro.apk | cut -d' ' -f1)" '{versionCode:$code,versionName:$name,apkUrl:$url,sha256:$sha}' > version.json
           gh release view seyro-alpha >/dev/null 2>&1 || gh release create seyro-alpha --target "$GITHUB_SHA" --title "SEYRO alpha update channel" --notes "Update metadata" --prerelease
-          if gh release view seyro-alpha --json assets --jq '.assets[].name' | grep -Fx version.json; then
+          gh release view seyro-alpha --json assets --jq '.assets[].name' > "$RUNNER_TEMP/publish-assets"
+          if grep -Fxq version.json "$RUNNER_TEMP/publish-assets"; then
             gh release download seyro-alpha --pattern version.json --output "$RUNNER_TEMP/current-version.json" --clobber
             current="$(jq -er '.versionCode | select(type == "number" and . >= 1 and floor == .)' "$RUNNER_TEMP/current-version.json")"
             if [ "$current" -ge "$SEYRO_VERSION_CODE" ]; then
