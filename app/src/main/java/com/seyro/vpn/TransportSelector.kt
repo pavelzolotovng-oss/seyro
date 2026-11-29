@@ -4,6 +4,9 @@ import org.json.JSONObject
 
 object TransportSelector {
     data class Candidate(val link: String, val config: String, val transport: String)
+    private fun endpointHost(config: String): String =
+        JSONObject(config).getJSONArray("outbounds").getJSONObject(0)
+            .getJSONObject("settings").getJSONArray("vnext").getJSONObject(0).getString("address").lowercase()
     fun fallback(primary: Candidate, links: List<String>, preference: String, mtu: Int,
                  bypassRu: Boolean, bypassLan: Boolean): Candidate? {
         if (preference != "Авто") return null
@@ -21,12 +24,13 @@ object TransportSelector {
             "Reality XHTTP" -> "xhttp"
             else -> null
         }
+        val selectedHost = runCatching { endpointHost(XrayConfig.fromLink(selected, mtu, bypassRu, bypassLan)) }.getOrNull() ?: return null
         return (listOf(selected) + links).distinct().asSequence().mapNotNull { link ->
             runCatching {
                 val config = XrayConfig.fromLink(link, mtu, bypassRu, bypassLan)
                 val network = JSONObject(config).getJSONArray("outbounds").getJSONObject(0)
                     .getJSONObject("streamSettings").getString("network")
-                Candidate(link, config, network)
+                Candidate(link, config, network).takeIf { endpointHost(config) == selectedHost }
             }.getOrNull()
         }.firstOrNull { wanted == null || it.transport == wanted }
     }
