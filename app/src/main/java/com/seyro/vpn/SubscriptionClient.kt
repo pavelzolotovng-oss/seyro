@@ -17,7 +17,18 @@ object SubscriptionClient {
             !uri.rawPath.isNullOrBlank() && uri.rawPath != "/"
     }.getOrDefault(false)
 
-    fun fetch(url: String): List<String> {
+    fun deviceHeaders(context: android.content.Context): Map<String, String> {
+        val id = android.provider.Settings.Secure.getString(context.contentResolver,
+            android.provider.Settings.Secure.ANDROID_ID)
+        if (id.isNullOrBlank()) throw Failure("Не удалось получить HWID устройства")
+        fun safe(value: String) = value.filter { it.code in 32..126 }.take(128)
+        return mapOf("X-HWID" to id, "X-Device-OS" to "Android",
+            "X-Ver-OS" to safe(android.os.Build.VERSION.RELEASE),
+            "X-Device-Model" to safe(android.os.Build.MODEL))
+    }
+
+    fun fetch(context: android.content.Context, url: String): List<String> {
+        val headers = deviceHeaders(context)
         var current = url.trim()
         repeat(6) {
             if (!validUrl(current)) throw Failure("Недопустимый адрес подписки или перенаправления")
@@ -29,6 +40,7 @@ object SubscriptionClient {
                 connection.useCaches = false
                 connection.setRequestProperty("Accept", "text/plain, application/octet-stream, */*")
                 connection.setRequestProperty("User-Agent", "SEYRO-Android/2.0")
+                headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
                 val code = connection.responseCode
                 if (code in setOf(301, 302, 303, 307, 308)) {
                     val location = connection.getHeaderField("Location") ?: throw Failure("Пустое перенаправление")
