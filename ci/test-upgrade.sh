@@ -20,6 +20,8 @@ adb shell am instrument -w -e class "$test_class#verifyUpgrade" -e expectedCode 
 grep -F 'OK (1 test)' emulator-results/upgrade.txt
 adb shell am instrument -w -e class com.seyro.vpn.GeoRoutingTest "$runner" | tee emulator-results/geo-routing.txt
 grep -F 'OK (2 tests)' emulator-results/geo-routing.txt
+adb shell am instrument -w -e class com.seyro.vpn.SubscriptionClientTest "$runner" | tee emulator-results/subscription.txt
+grep -F 'OK (6 tests)' emulator-results/subscription.txt
 if adb install -r baseline.apk > emulator-results/downgrade.txt 2>&1; then
   echo "Unexpected downgrade success"
   exit 1
