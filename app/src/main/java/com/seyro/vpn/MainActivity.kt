@@ -23,6 +23,8 @@ object CoreEndpoints {
 class MainActivity : ComponentActivity() {
  private var status by mutableStateOf("Проверка не выполнена")
  private var busy by mutableStateOf(false)
+ private var progress by mutableStateOf<Float?>(null)
+ private var downloading by mutableStateOf(false)
  private var release by mutableStateOf<ReleaseInfo?>(null)
  private var apk by mutableStateOf<File?>(null)
  @Suppress("DEPRECATION")
@@ -30,6 +32,8 @@ class MainActivity : ComponentActivity() {
   if (busy) return
   busy = true
   status = "Проверка обновлений..."
+  release = null
+  apk = null
   Thread {
    val result = runCatching {
     val info = packageManager.getPackageInfo(packageName, 0)
@@ -47,10 +51,19 @@ class MainActivity : ComponentActivity() {
   if (busy) return
   busy = true
   status = "Загрузка..."
+  downloading = true
+  progress = null
   Thread {
-   val result = runCatching { ApkDownloader.download(applicationContext, item) }
+   val result = runCatching { ApkDownloader.download(applicationContext, item) { bytes, total ->
+    runOnUiThread {
+     progress = if (total > 0) (bytes.toFloat() / total).coerceIn(0f, 1f) else null
+     status = "Загружено: ${bytes / 1024} КБ"
+    }
+   } }
    runOnUiThread {
     busy = false
+    downloading = false
+    progress = null
     result.onSuccess { apk = it; status = "Обновление готово к установке" }
     result.onFailure { status = "Ошибка обновления: " + (it.message ?: it.javaClass.simpleName) }
    }
@@ -128,6 +141,11 @@ class MainActivity : ComponentActivity() {
         Text("Номер сборки: $installedCode")
         release?.let { Text("Доступная версия: ${it.versionName} (сборка ${it.versionCode})") }
         Text(status)
+        if (downloading) {
+         val fraction = progress
+         if (fraction == null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+         else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+        }
         Button(onClick = { checkUpdate() }, enabled = !busy) { Text("Проверить обновления") }
         if (release != null && apk == null) Button(onClick = { download() }, enabled = !busy) { Text("Скачать APK") }
         if (apk != null) Button(enabled = !busy, onClick = {
@@ -143,7 +161,7 @@ class MainActivity : ComponentActivity() {
              runCatching { ApkInstaller.requestVerified(this@MainActivity, file) }
               .onSuccess { status = "Подтвердите установку или разрешите установку из этого источника и повторите." }
               .onFailure { status = "Ошибка установки: " + (it.message ?: it.javaClass.simpleName) }
-            }.onFailure { status = "Ошибка проверки: " + (it.message ?: it.javaClass.simpleName) }
+            }.onFailure { apk = null; status = "Ошибка проверки: " + (it.message ?: it.javaClass.simpleName) }
            }
           }.start()
          }
