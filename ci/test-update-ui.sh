@@ -14,6 +14,9 @@ fi
 adb uninstall com.seyro.vpn.test
 adb uninstall com.seyro.vpn
 adb install ui-baseline.apk
+installed="$(adb shell dumpsys package com.seyro.vpn | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | sed -n '1p' | tr -d '\r')"
+echo "UI baseline installed=$installed expected=$((code - 1))"
+test "$installed" = "$((code - 1))"
 adb install -t upgrade-test.apk
 adb shell am instrument -w -e class com.seyro.vpn.updates.UpgradeTest#seed com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/ui-seed.txt
 grep -F 'OK (1 test)' emulator-results/ui-seed.txt
