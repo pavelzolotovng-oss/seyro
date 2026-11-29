@@ -69,7 +69,7 @@ fun SubscriptionScreen(context: Context) {
   val download = fields["download"]
   val total = fields["total"]
   val expiry = fields["expire"]?.takeIf { it in 1..253402300799L }
-  fun gb(bytes: Double) = String.format(java.util.Locale.getDefault(), "%.2f ГБ", bytes / 1_000_000_000.0)
+  fun gb(bytes: Double) = String.format(java.util.Locale.getDefault(), "%.2f ГБ", bytes / 1_073_741_824.0)
   Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     val title = profileTitle?.let { SubscriptionMetadata.decode(it) }
