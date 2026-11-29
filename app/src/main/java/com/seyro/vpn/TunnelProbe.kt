@@ -8,7 +8,6 @@ import javax.net.ssl.HttpsURLConnection
 
 object TunnelProbe {
     val latencyMs = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
-    val latencyMs = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
     internal fun evaluate(isVpn: Boolean, request: () -> Int): Boolean =
         isVpn && runCatching { request() == 204 }.getOrDefault(false)
 
@@ -21,7 +20,6 @@ object TunnelProbe {
             if (network != null && manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) {
                 val ok = try {
             val started = android.os.SystemClock.elapsedRealtime()
-            val started = android.os.SystemClock.elapsedRealtime()
             val connection = network.openConnection(URL("https://connectivitycheck.gstatic.com/generate_204")) as HttpsURLConnection
             try {
                 connection.connectTimeout = 4000
@@ -31,7 +29,6 @@ object TunnelProbe {
                 val code = connection.responseCode
                 Diagnostics.detail(context, "HTTPS: HTTP $code")
                 if (code == 204 && !cancelled()) latencyMs.value = android.os.SystemClock.elapsedRealtime() - started
-                if (code == 204) latencyMs.value = (android.os.SystemClock.elapsedRealtime() - started).coerceAtLeast(1L)
                 code == 204
             } finally { connection.disconnect() }
                 } catch (e: Exception) {
