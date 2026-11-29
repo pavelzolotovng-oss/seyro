@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
    runOnUiThread {
     busy = false
     result.onSuccess { release = it; apk = null; status = if (it == null) "Установлена актуальная версия" else "Доступна версия " + it.versionName }
-    result.onFailure { status = "Не удалось проверить обновления" }
+    result.onFailure { status = "Не удалось проверить обновления: " + (it.message ?: "неизвестная ошибка") }
    }
   }.start()
  }
@@ -71,11 +71,31 @@ class MainActivity : ComponentActivity() {
      Column(Modifier.padding(padding).padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
       Text("SEYRO VPN", style = MaterialTheme.typography.headlineLarge)
       when(page) {
-       0 -> { Text("Не подключено"); Button(onClick = {}, enabled = false) { Text("Подключиться") }; Text("VPN-ядро в разработке") }
+       0 -> {
+        Card(Modifier.fillMaxWidth()) {
+         Column(Modifier.padding(24.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+          Text("Не подключено", style = MaterialTheme.typography.headlineSmall)
+          Button(onClick = {}, enabled = false, modifier = Modifier.size(144.dp), shape = androidx.compose.foundation.shape.CircleShape) { Text("Подключить") }
+          Text("VPN-ядро в разработке")
+         }
+        }
+        OutlinedCard(Modifier.fillMaxWidth()) {
+         Column(Modifier.padding(16.dp)) {
+          Text("Сервер", style = MaterialTheme.typography.titleMedium)
+          Text("Не выбран")
+          Text("Задержка: —")
+         }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+         Text("↓ — Мбит/с")
+         Text("↑ — Мбит/с")
+        }
+        Text("Время соединения: —")
+       }
        1 -> { Text("Подписка SEYRO"); OutlinedButton(onClick = { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CoreEndpoints.SITE))) }) { Text("Личный кабинет") } }
        2 -> {
         Text("Настройки", style = MaterialTheme.typography.titleLarge)
-        Text("Маршрутизация, DNS, MTU и протоколы — в разработке")
+        VpnSettings(this@MainActivity)
         HorizontalDivider()
         Text("Обновления приложения")
         Text(status)
