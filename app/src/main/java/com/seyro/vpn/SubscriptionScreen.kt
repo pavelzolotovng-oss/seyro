@@ -29,17 +29,20 @@ fun SubscriptionScreen(context: Context) {
  fun refresh(candidate: String) {
   if (loading) return
   loading = true
+  Diagnostics.record(context, Diagnostics.Event.SUB_START)
   message = "Загрузка серверов…"
   scope.launch {
    try {
     val links = withContext(Dispatchers.IO) { SubscriptionClient.fetch(context, candidate) }
     store.replace(candidate, links)
+    Diagnostics.record(context, Diagnostics.Event.SUB_OK, links.size)
     saved = true
     url = ""
     message = "Загружено серверов: " + links.size
    } catch (cancelled: kotlinx.coroutines.CancellationException) {
     throw cancelled
    } catch (failure: Exception) {
+    Diagnostics.record(context, Diagnostics.Event.SUB_FAIL)
     message = SubscriptionClient.errorReason(failure) + ". Предыдущий список сохранён."
    } finally { loading = false }
   }
