@@ -40,7 +40,7 @@ fun SubscriptionScreen(context: Context) {
    } catch (cancelled: kotlinx.coroutines.CancellationException) {
     throw cancelled
    } catch (failure: Exception) {
-    message = "Не удалось обновить подписку. Предыдущий список сохранён."
+    message = SubscriptionClient.errorReason(failure) + ". Предыдущий список сохранён."
    } finally { loading = false }
   }
  }
@@ -53,12 +53,7 @@ fun SubscriptionScreen(context: Context) {
   modifier = Modifier.fillMaxWidth())
  Button(onClick = {
   val candidate = url.trim()
-  val valid = runCatching {
-   val parsed = java.net.URI(candidate)
-   parsed.scheme == "https" && parsed.host.equals("sub.seyro.link", true) &&
-    parsed.userInfo == null && parsed.fragment == null && (parsed.port == -1 || parsed.port == 443) &&
-    !parsed.rawPath.isNullOrBlank() && parsed.rawPath != "/"
-  }.getOrDefault(false)
+  val valid = SubscriptionClient.validUrl(candidate)
   if (valid) {
    refresh(candidate)
   } else { invalid = true; message = "Введите HTTPS-ссылку подписки SEYRO." }
