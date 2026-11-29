@@ -1,6 +1,6 @@
 # SEYRO VPN 2.0
 
-Status: design, not implemented.
+Status: signed Android alpha and update pipeline implemented; VPN engine not implemented.
 
 ## Sources of truth
 GitHub stores source, build workflows and signed APK releases. CORE (existing FastAPI website and MariaDB) is the sole authority for accounts, subscriptions, VPN endpoints and configurations. No hardcoded VPN endpoints. Never commit credentials or signing keys. CORE API contract must be verified before integration.
@@ -19,3 +19,11 @@ GitHub Actions builds and tests APK, publishes signed releases and version metad
 
 ## Acceptance
 Test real Android devices, TCP/XHTTP, IPv4/IPv6, Russian routing, DNS, network changes, CORE outage, subscription expiry and signed upgrade preserving app data. Do not copy proprietary APK code or assets without permission.
+
+## P2 implementation gates
+- Pin a reviewed libXray revision and verify its Android build instructions and license before adding a binary dependency.
+- Build native artifacts in CI, verify supported ABIs and Android 16 KB page compatibility.
+- Define engine lifecycle (start, stop, failure) independently of Compose; keep the connect action disabled until a working tunnel is available.
+- Validate VLESS Reality TCP and XHTTP configurations before starting the engine. Obtain actual endpoint data from CORE, not hardcoded examples.
+- Protect engine transport sockets from VPN recursion; test TUN forwarding, cancellation, network changes and DNS before enabling connection.
+- Preserve the existing signed update pipeline and application ID. Require real tunnel tests before declaring P2 complete.
