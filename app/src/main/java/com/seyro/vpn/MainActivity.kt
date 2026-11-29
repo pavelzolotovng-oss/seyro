@@ -80,7 +80,8 @@ class MainActivity : ComponentActivity() {
    var theme by remember { mutableStateOf(prefs.getString("theme", "Системная") ?: "Системная") }
    val dark = theme == "Тёмная" || (theme == "Системная" && androidx.compose.foundation.isSystemInDarkTheme())
    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
-    var page by remember { mutableStateOf(0) }
+    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    androidx.activity.compose.BackHandler(enabled = page != 0) { page = if (page == 4) 3 else 0 }
     Scaffold(bottomBar = {
      NavigationBar {
       listOf("Главная", "Серверы", "Подписка", "Настройки").forEachIndexed { i, name ->
@@ -88,7 +89,7 @@ class MainActivity : ComponentActivity() {
       }
      }
     }) { padding ->
-     Column(Modifier.padding(padding).padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+     Column(Modifier.fillMaxSize().padding(padding).padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
       Text("SEYRO VPN", style = MaterialTheme.typography.headlineLarge)
       when(page) {
        0 -> {
