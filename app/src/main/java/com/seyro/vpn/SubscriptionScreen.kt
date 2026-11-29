@@ -22,6 +22,7 @@ fun SubscriptionScreen(context: Context) {
  val scope = rememberCoroutineScope()
  var info by remember { mutableStateOf(prefs.getString("subscription_info", null)) }
  var profileTitle by remember { mutableStateOf(prefs.getString("profile_title", null)) }
+ var metadata by remember { mutableStateOf(SubscriptionMetadata.read(prefs)) }
  var updated by remember { mutableStateOf(prefs.getLong("updated_at", 0L)) }
  var count by remember { mutableStateOf(store.servers().size) }
  var loading by remember { mutableStateOf(false) }
@@ -39,8 +40,8 @@ fun SubscriptionScreen(context: Context) {
    try {
     val result = withContext(Dispatchers.IO) { SubscriptionClient.fetchDetails(context, candidate) }
     val links = result.links
-    store.replace(candidate, links)
-    prefs.edit().putString("subscription_info", result.info).putString("profile_title", result.title).apply()
+    store.replace(candidate, links, result)
+    metadata = SubscriptionMetadata.read(prefs)
     info = result.info
     profileTitle = result.title
     updated = prefs.getLong("updated_at", 0L)
@@ -71,7 +72,7 @@ fun SubscriptionScreen(context: Context) {
   fun gb(bytes: Double) = String.format(java.util.Locale.getDefault(), "%.2f ГБ", bytes / 1_000_000_000.0)
   Card(Modifier.fillMaxWidth()) {
    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    val title = profileTitle?.let { raw -> if (raw.startsWith("base64:")) runCatching { String(android.util.Base64.decode(raw.removePrefix("base64:"), android.util.Base64.DEFAULT), Charsets.UTF_8) }.getOrNull() else raw }
+    val title = profileTitle?.let { SubscriptionMetadata.decode(it) }
     Text(title?.take(100)?.takeIf { it.isNotBlank() } ?: "Подписка SEYRO", style = MaterialTheme.typography.titleMedium)
     Text("Окончание: " + (expiry?.let { java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it * 1000)) } ?: "Нет данных"))
     if (expiry != null) Text(if (expiry * 1000 <= System.currentTimeMillis()) "Срок истёк" else "Осталось дней: " + kotlin.math.ceil((expiry * 1000 - System.currentTimeMillis()) / 86400000.0).toLong())
@@ -83,14 +84,15 @@ fun SubscriptionScreen(context: Context) {
      LinearProgressIndicator(progress = { (used / total).coerceIn(0.0, 1.0).toFloat() }, modifier = Modifier.fillMaxWidth())
      Text("Осталось: " + gb((total - used).coerceAtLeast(0.0)))
     }
+    val announce = SubscriptionMetadata.decode(metadata.optString("announce"))
+    if (announce.isNotBlank()) Text(announce)
+    Text("Интервал обновления: " + SubscriptionMetadata.intervalMillis(metadata) / 3600000L + " ч")
     Text("Профилей: $count")
     if (updated > 0L) Text("Обновлено: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(updated)))
    }
   }
  }
- LaunchedEffect(Unit) {
-  if (saved && System.currentTimeMillis() - updated > 3600000L) prefs.getString("url", null)?.let { refresh(it) }
- }
+
  OutlinedTextField(value = url, onValueChange = { url = it; message = ""; invalid = false },
   label = { Text("Ссылка подписки") }, singleLine = true, isError = invalid,
   visualTransformation = PasswordVisualTransformation(),
@@ -111,6 +113,7 @@ fun SubscriptionScreen(context: Context) {
   confirmButton = { TextButton(onClick = {
    store.clear()
    prefs.edit().remove("subscription_info").remove("profile_title").apply()
+   metadata = org.json.JSONObject()
    info = null
    profileTitle = null
    saved = false
@@ -121,7 +124,7 @@ fun SubscriptionScreen(context: Context) {
  if (message.isNotEmpty()) Text(message)
  OutlinedButton(onClick = {
   val link = prefs.getString("url", null)?.takeIf { SubscriptionClient.validUrl(it) }
-  val destination = link ?: "https://seyro.link/account.php"
+  val destination = SubscriptionMetadata.trustedUrl(metadata.optString("profile-web-page-url")) ?: link ?: "https://seyro.link/account.php"
   runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(destination))) }
    .onFailure { message = "Не удалось открыть личный кабинет" }
  }, modifier = Modifier.fillMaxWidth()) { Text(if (saved) "Личный кабинет" else "Зарегистрироваться") }
