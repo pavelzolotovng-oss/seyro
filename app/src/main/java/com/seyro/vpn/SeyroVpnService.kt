@@ -21,6 +21,7 @@ class SeyroVpnService : VpnService() {
         const val STOP = "com.seyro.vpn.STOP"
         const val CONFIG = "xray_config"
         const val FALLBACK = "fallback_config"
+        const val RECONNECT = "reconnect"
         const val MTU = "mtu"
         const val DNS = "dns"
         const val EXCLUDED = "excluded_apps"
@@ -91,6 +92,7 @@ class SeyroVpnService : VpnService() {
                 state.value = "Ядро запущено"
                 Diagnostics.record(this, Diagnostics.Event.VPN_OK)
                 getSystemService(NotificationManager::class.java).notify(ID, notification("Ядро запущено"))
+                var currentConfig = config
                 var reachable = TunnelProbe.check(this)
                 val alternate = intent.getStringExtra(FALLBACK)
                 if (!reachable && !stopping && alternate != null) {
@@ -100,7 +102,17 @@ class SeyroVpnService : VpnService() {
                     replacement.put("env", org.json.JSONObject(env.toString()))
                     XrayEngine.stop()
                     if (!stopping) {
-                        XrayEngine.startTun(replacement.toString(), tun.descriptor())
+                        currentConfig = replacement.toString()
+                        XrayEngine.startTun(currentConfig, tun.descriptor())
+                        if (!stopping) reachable = TunnelProbe.check(this)
+                    }
+                }
+                if (!reachable && !stopping && intent.getBooleanExtra(RECONNECT, true)) {
+                    Diagnostics.record(this, Diagnostics.Event.RECONNECT)
+                    // Keep the Android tunnel established during the bounded retry.
+                    if (XrayEngine.running()) XrayEngine.stop()
+                    if (!stopping) {
+                        XrayEngine.startTun(currentConfig, tun.descriptor())
                         if (!stopping) reachable = TunnelProbe.check(this)
                     }
                 }
