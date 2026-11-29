@@ -50,6 +50,7 @@ class SeyroVpnService : VpnService() {
         if (state.value == "Подключение…" || state.value == "Ядро запущено" || stopping) return START_NOT_STICKY
         startForeground(ID, notification("Подключение…"))
         state.value = "Подключение…"
+        Diagnostics.record(this, Diagnostics.Event.VPN_START)
         worker.execute {
         try {
             check(!stopping)
@@ -57,6 +58,7 @@ class SeyroVpnService : VpnService() {
             val root = org.json.JSONObject(requireNotNull(intent.getStringExtra(CONFIG)))
             val geo = GeoAssets.prepare(this)
             XrayEngine.verifyGeo(geo)
+            Diagnostics.record(this, Diagnostics.Event.GEO_OK)
             val env = root.optJSONObject("env") ?: org.json.JSONObject()
             env.put("xray.location.asset", geo.absolutePath)
             root.put("env", env)
@@ -81,13 +83,16 @@ class SeyroVpnService : VpnService() {
                 addRoute("::", 0)
             }) { fd ->
                 ownsCore = true
+                Diagnostics.record(this, Diagnostics.Event.TUN_START)
                 XrayEngine.startTun(config, fd)
             }
             if (!stopping) {
                 state.value = "Ядро запущено"
+                Diagnostics.record(this, Diagnostics.Event.VPN_OK)
                 getSystemService(NotificationManager::class.java).notify(ID, notification("Ядро запущено"))
             }
         } catch (failure: Throwable) {
+            Diagnostics.record(this, Diagnostics.Event.VPN_FAIL)
             Log.e("SeyroVpnService", "VPN startup failed: " + failure.javaClass.simpleName)
             shutdown()
             state.value = "Ошибка запуска VPN"
@@ -114,6 +119,7 @@ class SeyroVpnService : VpnService() {
         worker.execute {
             shutdown()
             state.value = "Не подключено"
+            Diagnostics.record(this, Diagnostics.Event.VPN_STOP)
             stopSelf()
         }
     }
