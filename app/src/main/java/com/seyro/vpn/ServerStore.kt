@@ -26,6 +26,10 @@ class ServerStore(context: Context) {
     fun clear() { prefs.edit().remove("url").remove("servers").remove("selected").remove("updated_at").apply() }
     companion object {
         fun label(link: String): String = runCatching {
+            if (link.trimStart().startsWith("{")) {
+                val profile = org.json.JSONObject(link)
+                return@runCatching profile.optString("remarks").takeIf { it.isNotBlank() }?.take(100) ?: "SEYRO"
+            }
             val uri = URI(link)
             uri.fragment?.takeIf { it.isNotBlank() }?.take(100) ?: "${uri.host}:${uri.port}"
         }.getOrDefault("IN")
