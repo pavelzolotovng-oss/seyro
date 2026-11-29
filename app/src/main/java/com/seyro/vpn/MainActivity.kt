@@ -316,7 +316,6 @@ class MainActivity : ComponentActivity() {
           Text(ServerStore.label(link))
          }
         }
-        Button(onClick = { page = 2 }) { Text("Управление подпиской") }
        }
        2 -> SubscriptionScreen(this@MainActivity)
        5 -> {
