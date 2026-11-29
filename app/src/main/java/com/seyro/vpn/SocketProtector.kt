@@ -5,10 +5,15 @@ import java.lang.reflect.Proxy
 
 /** Register before starting the native core; retain for the process lifetime. */
 class SocketProtector(private val service: VpnService) {
+    private val calls = java.util.concurrent.atomic.AtomicInteger()
     private val controllerClass = Class.forName("libXray.DialerController")
     private val callback = Proxy.newProxyInstance(controllerClass.classLoader, arrayOf(controllerClass)) { proxy, method, args ->
         when (method.name) {
-            "protectFd" -> service.protect((args?.get(0) as Number).toInt())
+            "protectFd" -> {
+                val ok = service.protect((args?.get(0) as Number).toInt())
+                if (!ok || calls.incrementAndGet() <= 5) Diagnostics.detail(service, "protectFd: " + if (ok) "OK" else "FAIL")
+                ok
+            }
             "hashCode" -> System.identityHashCode(proxy)
             "equals" -> proxy === args?.get(0)
             "toString" -> "SEYRO socket protector"
