@@ -113,12 +113,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "$SEYRO_KEYSTORE" ]; then
-            gh release create "dev-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" seyro.apk --target "$GITHUB_SHA" --title "SEYRO development $GITHUB_RUN_NUMBER" --notes "Debug build; not eligible for automatic updates." --prerelease
-            exit 0
-          fi
+          test -n "$SEYRO_KEYSTORE"
           tag="alpha-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-          gh release create "$tag" seyro.apk --target "$GITHUB_SHA" --title "SEYRO alpha $GITHUB_RUN_NUMBER" --notes "Signed alpha test build." --prerelease
+          gh release create "$tag" seyro.apk --target "$GITHUB_SHA" --title "SEYRO alpha $GITHUB_RUN_NUMBER" --notes "Signed SEYRO alpha build. VPN core is not yet implemented." --prerelease
           jq -n --argjson code "$SEYRO_VERSION_CODE" --arg name "2.0.$SEYRO_VERSION_CODE-alpha" --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/seyro.apk" --arg sha "$(sha256sum seyro.apk | cut -d' ' -f1)" '{versionCode:$code,versionName:$name,apkUrl:$url,sha256:$sha}' > version.json
           gh release view seyro-alpha >/dev/null 2>&1 || gh release create seyro-alpha --target "$GITHUB_SHA" --title "SEYRO alpha update channel" --notes "Update metadata" --prerelease
           gh release view seyro-alpha --json assets --jq '.assets[].name' > "$RUNNER_TEMP/publish-assets"
@@ -131,3 +128,8 @@ jobs:
             fi
           fi
           gh release upload seyro-alpha version.json --clobber
+          gh release edit "$tag" --prerelease=false --latest
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.tag_name | test("^dev-[0-9]+-[0-9]+$")) | .tag_name' > "$RUNNER_TEMP/obsolete-dev-releases"
+          while IFS= read -r old_tag; do
+            gh release delete "$old_tag" --yes
+          done < "$RUNNER_TEMP/obsolete-dev-releases"
