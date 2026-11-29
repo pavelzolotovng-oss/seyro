@@ -174,7 +174,6 @@ class MainActivity : ComponentActivity() {
    val prefs = remember { getSharedPreferences("vpn_settings", MODE_PRIVATE) }
    val vpnState by SeyroVpnService.state.collectAsState()
    val latencyMs by TunnelProbe.latencyMs.collectAsState()
-   val latencyMs by TunnelProbe.latencyMs.collectAsState()
    val connectedSince by SeyroVpnService.connectedSince.collectAsState()
    var elapsed by remember { mutableStateOf(0L) }
    LaunchedEffect(connectedSince) {
