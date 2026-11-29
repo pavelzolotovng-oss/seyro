@@ -6,6 +6,31 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
 object ApkDownloader {
+    private fun openAsset(raw: String): HttpsURLConnection {
+        var url = URL(raw)
+        repeat(6) {
+            require(url.protocol == "https" && url.userInfo == null &&
+                (url.port == -1 || url.port == 443) &&
+                url.host.lowercase() in setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com")) { "Недопустимый адрес загрузки APK" }
+            val conn = url.openConnection() as HttpsURLConnection
+            conn.instanceFollowRedirects = false
+            conn.useCaches = false
+            conn.setRequestProperty("Accept-Encoding", "identity")
+            conn.connectTimeout = 15000
+            conn.readTimeout = 30000
+            try {
+                if (conn.responseCode !in listOf(301, 302, 303, 307, 308)) return conn
+                val location = requireNotNull(conn.getHeaderField("Location")) { "GitHub не вернул адрес APK" }
+                url = URL(url, location)
+            } catch (e: Exception) {
+                conn.disconnect()
+                throw e
+            }
+            conn.disconnect()
+        }
+        error("Слишком много перенаправлений GitHub")
+    }
+
     // Run on a background thread. Only one download at a time.
     @Synchronized
     fun download(context: Context, release: ReleaseInfo, progress: (Long, Long) -> Unit = { _, _ -> }): File {
@@ -17,11 +42,7 @@ object ApkDownloader {
             require(target.delete()) { "Не удалось удалить повреждённый APK" }
         }
         val limit = 200L * 1024 * 1024
-        val connection = URL(release.apkUrl).openConnection() as HttpsURLConnection
-        connection.useCaches = false
-        connection.setRequestProperty("Accept-Encoding", "identity")
-        connection.connectTimeout = 15000
-        connection.readTimeout = 30000
+        val connection = openAsset(release.apkUrl)
         try {
             require(connection.responseCode == 200) { "GitHub HTTP ${connection.responseCode}" }
             require(connection.contentLengthLong <= limit) { "APK превышает допустимый размер" }
