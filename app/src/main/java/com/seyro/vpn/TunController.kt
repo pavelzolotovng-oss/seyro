@@ -25,6 +25,9 @@ class TunController(private val service: VpnService) : Closeable {
     }
 
     @Synchronized
+    fun descriptor(): Int = checkNotNull(tunnel).fd
+
+    @Synchronized
     override fun close() {
         val current = tunnel
         tunnel = null
