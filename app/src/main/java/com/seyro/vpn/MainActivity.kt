@@ -34,6 +34,33 @@ import androidx.compose.ui.unit.dp
 import com.seyro.vpn.updates.*
 import java.io.File
 
+
+// Stylized, offline continent silhouettes in normalized equirectangular coordinates.
+private val worldShapes = listOf(
+ floatArrayOf(0.04f,0.23f,0.12f,0.13f,0.25f,0.16f,0.31f,0.27f,0.25f,0.38f,0.21f,0.40f,0.19f,0.52f,0.15f,0.43f,0.09f,0.36f),
+ floatArrayOf(0.22f,0.48f,0.31f,0.52f,0.36f,0.62f,0.30f,0.78f,0.25f,0.91f,0.23f,0.74f,0.19f,0.59f),
+ floatArrayOf(0.30f,0.10f,0.39f,0.08f,0.37f,0.23f,0.32f,0.26f),
+ floatArrayOf(0.43f,0.27f,0.49f,0.18f,0.56f,0.22f,0.60f,0.34f,0.51f,0.40f,0.43f,0.36f),
+ floatArrayOf(0.43f,0.41f,0.54f,0.38f,0.61f,0.48f,0.55f,0.69f,0.50f,0.80f,0.45f,0.63f,0.40f,0.51f),
+ floatArrayOf(0.55f,0.22f,0.66f,0.12f,0.84f,0.14f,0.96f,0.23f,0.89f,0.36f,0.82f,0.39f,0.79f,0.52f,0.73f,0.46f,0.69f,0.59f,0.64f,0.44f,0.58f,0.39f),
+ floatArrayOf(0.76f,0.59f,0.86f,0.62f,0.88f,0.67f,0.79f,0.65f),
+ floatArrayOf(0.79f,0.72f,0.88f,0.67f,0.94f,0.76f,0.92f,0.85f,0.80f,0.84f)
+)
+private fun insideWorld(x: Float, y: Float, p: FloatArray): Boolean {
+ var inside = false
+ var j = p.size - 2
+ for (i in p.indices step 2) {
+  if ((p[i+1] > y) != (p[j+1] > y) && x < (p[j]-p[i])*(y-p[i+1])/(p[j+1]-p[i+1])+p[i]) inside = !inside
+  j = i
+ }
+ return inside
+}
+private val worldDots = (0..100).flatMap { x -> (0..50).mapNotNull { y ->
+ val px = x / 100f
+ val py = y / 50f
+ if (worldShapes.any { insideWorld(px, py, it) }) Offset(px, py) else null
+} }
+
 object CoreEndpoints {
  const val SITE = "https://seyro.link"
  const val SUBSCRIPTIONS = "https://sub.seyro.link"
@@ -218,8 +245,14 @@ class MainActivity : ComponentActivity() {
            phase
           } else 0.65f
           androidx.compose.animation.AnimatedVisibility(vpnState == "Подключение…" || vpnState == "Отключение…") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+          val mapColor = MaterialTheme.colorScheme.primary
           Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
            Canvas(Modifier.fillMaxSize()) {
+            val mapHeight = minOf(size.height, size.width * 0.52f)
+            val top = (size.height - mapHeight) / 2f
+            for (dot in worldDots) {
+             drawCircle(mapColor.copy(alpha = 0.27f), radius = 0.85.dp.toPx(), center = Offset(dot.x * size.width, top + dot.y * mapHeight))
+            }
             val radius = size.minDimension * 0.43f
             drawCircle(Brush.radialGradient(listOf(indicator.copy(alpha = 0.32f * pulse), Color.Transparent), center, radius * 1.15f), radius * 1.15f)
             for (i in 0 until 60) {
