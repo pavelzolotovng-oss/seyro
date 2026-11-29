@@ -18,7 +18,7 @@ class UpdateUiTest {
         launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(launch)
         fun click(label: String, timeout: Long = 30000) {
-            val item = device.wait(Until.findObject(By.text(label)), timeout)
+            val item = device.wait(Until.findObject(By.text(label).enabled(true)), timeout)
             assertNotNull("Missing button: $label", item)
             item.click()
         }
@@ -32,6 +32,7 @@ class UpdateUiTest {
         }
         reveal("Проверить обновления")
         click("Проверить обновления")
+        reveal("Скачать APK")
         click("Скачать APK", 60000)
         assertTrue(device.wait(Until.hasObject(By.text("Обновление готово к установке")), 180000))
         reveal("Установить обновление")
