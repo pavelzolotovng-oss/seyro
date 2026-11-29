@@ -130,9 +130,23 @@ class MainActivity : ComponentActivity() {
         Text(status)
         Button(onClick = { checkUpdate() }, enabled = !busy) { Text("Проверить обновления") }
         if (release != null && apk == null) Button(onClick = { download() }, enabled = !busy) { Text("Скачать APK") }
-        if (apk != null) Button(onClick = {
+        if (apk != null) Button(enabled = !busy, onClick = {
          val file = apk; val item = release
-         if (file != null && item != null) runCatching { ApkInstaller.request(this@MainActivity, file, item) }.onFailure { status = "Ошибка установки: " + (it.message ?: it.javaClass.simpleName) }
+         if (file != null && item != null && !busy) {
+          busy = true
+          status = "Проверка APK перед установкой..."
+          Thread {
+           val verified = runCatching { ApkVerifier.verify(applicationContext, file, item) }
+           runOnUiThread {
+            busy = false
+            verified.onSuccess {
+             runCatching { ApkInstaller.requestVerified(this@MainActivity, file) }
+              .onSuccess { status = "Подтвердите установку или разрешите установку из этого источника и повторите." }
+              .onFailure { status = "Ошибка установки: " + (it.message ?: it.javaClass.simpleName) }
+            }.onFailure { status = "Ошибка проверки: " + (it.message ?: it.javaClass.simpleName) }
+           }
+          }.start()
+         }
         }) { Text("Установить обновление") }
        }
       }
