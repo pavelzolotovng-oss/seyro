@@ -63,8 +63,8 @@ class MainActivity : ComponentActivity() {
     var page by remember { mutableStateOf(0) }
     Scaffold(bottomBar = {
      NavigationBar {
-      listOf("Главная", "Подписка", "Настройки").forEachIndexed { i, name ->
-       NavigationBarItem(selected = page == i, onClick = { page = i }, icon = { Text(listOf("⌂","◇","⚙")[i]) }, label = { Text(name) })
+      listOf("Главная", "Серверы", "Подписка", "Настройки").forEachIndexed { i, name ->
+       NavigationBarItem(selected = page == i, onClick = { page = i }, icon = { Text(listOf("⌂","◎","◇","⚙")[i]) }, label = { Text(name) })
       }
      }
     }) { padding ->
@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
           Text("Сервер", style = MaterialTheme.typography.titleMedium)
           Text("Не выбран")
           Text("Задержка: —")
+          TextButton(onClick = { page = 1 }) { Text("Выбрать сервер") }
          }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -92,8 +93,14 @@ class MainActivity : ComponentActivity() {
         }
         Text("Время соединения: —")
        }
-       1 -> { Text("Подписка SEYRO"); OutlinedButton(onClick = { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CoreEndpoints.SITE))) }) { Text("Личный кабинет") } }
-       2 -> {
+       1 -> {
+        Text("Серверы", style = MaterialTheme.typography.titleLarge)
+        Text("Нет загруженных серверов")
+        Text("Список IN будет получен из подписки SEYRO.")
+        Button(onClick = { page = 2 }) { Text("Управление подпиской") }
+       }
+       2 -> SubscriptionScreen(this@MainActivity)
+       3 -> {
         Text("Настройки", style = MaterialTheme.typography.titleLarge)
         VpnSettings(this@MainActivity)
         HorizontalDivider()
