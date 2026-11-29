@@ -135,7 +135,6 @@ class MainActivity : ComponentActivity() {
      }
     }) { padding ->
      Column(Modifier.fillMaxSize().padding(padding).padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-      Text("SEYRO VPN", style = MaterialTheme.typography.headlineLarge)
       when(page) {
        0 -> {
         Card(Modifier.fillMaxWidth()) {
