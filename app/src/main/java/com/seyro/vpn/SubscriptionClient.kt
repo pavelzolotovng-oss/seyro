@@ -27,7 +27,10 @@ object SubscriptionClient {
             "X-Device-Model" to safe(android.os.Build.MODEL))
     }
 
-    fun fetch(context: android.content.Context, url: String): List<String> {
+    data class Result(val links: List<String>, val info: String?, val title: String?)
+    fun fetch(context: android.content.Context, url: String): List<String> = fetchDetails(context, url).links
+
+    fun fetchDetails(context: android.content.Context, url: String): Result {
         val headers = deviceHeaders(context)
         Diagnostics.record(context, Diagnostics.Event.HWID_OK)
         var current = url.trim()
@@ -62,7 +65,7 @@ object SubscriptionClient {
                     }
                     output.toByteArray()
                 }
-                return parse(bytes.toString(Charsets.UTF_8))
+                return Result(parse(bytes.toString(Charsets.UTF_8)), connection.getHeaderField("subscription-userinfo")?.take(2048), connection.getHeaderField("profile-title")?.take(512))
             } finally { connection.disconnect() }
         }
         throw Failure("Слишком много перенаправлений")
