@@ -12,11 +12,33 @@ class SeyroVpnService : VpnService() {
     private val tun by lazy { TunController(this) }
     private var protector: SocketProtector? = null
     private var ownsCore = false
+    private var routingPort = 0
+    private var appliedRouting: Pair<Boolean, Boolean>? = null
+    private val routingPrefs by lazy { getSharedPreferences("vpn_settings", MODE_PRIVATE) }
+    private val routingListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "bypass_ru" || key == "bypass_lan") {
+            runCatching { worker.execute { if (!stopping && ownsCore) syncRouting() } }
+        }
+    }
+    private fun syncRouting() {
+        val desired = routingPrefs.getBoolean("bypass_ru", true) to routingPrefs.getBoolean("bypass_lan", true)
+        if (routingPort == 0 || desired == appliedRouting) return
+        routingStatus.value = "Применение маршрутизации…"
+        try {
+            HotRouting.apply(routingPort, desired.first, desired.second)
+            appliedRouting = desired
+            routingStatus.value = "Маршрутизация применена"
+            Diagnostics.detail(this, "Hot routing: OK")
+        } catch (failure: Exception) {
+            routingStatus.value = "Не удалось применить маршрутизацию; переподключите VPN"
+            Diagnostics.detail(this, "Hot routing: " + failure.javaClass.simpleName)
+        }
+    }
     private val statsWorker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     private var statsTask: java.util.concurrent.ScheduledFuture<*>? = null
     private var statsSampler: TrafficStats.Sampler? = null
     private fun statsConfig(root: org.json.JSONObject, port: Int) {
-        root.put("api", org.json.JSONObject().put("tag", "seyro-stats").put("listen", "127.0.0.1:$port").put("services", org.json.JSONArray().put("StatsService")))
+        root.put("api", org.json.JSONObject().put("tag", "seyro-stats").put("listen", "127.0.0.1:$port").put("services", org.json.JSONArray().put("StatsService").put("RoutingService")))
         root.put("stats", org.json.JSONObject())
         root.put("policy", org.json.JSONObject().put("system", org.json.JSONObject().put("statsOutboundUplink", true).put("statsOutboundDownlink", true)))
     }
@@ -36,6 +58,7 @@ class SeyroVpnService : VpnService() {
     private val networkCheckPending = java.util.concurrent.atomic.AtomicBoolean(false)
 
     companion object {
+        val routingStatus = kotlinx.coroutines.flow.MutableStateFlow("")
         val connectedSince = kotlinx.coroutines.flow.MutableStateFlow(0L)
         val state = kotlinx.coroutines.flow.MutableStateFlow("Не подключено")
         const val START = "com.seyro.vpn.START"
@@ -87,6 +110,8 @@ class SeyroVpnService : VpnService() {
             root.put("env", env)
             val statsPort = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
             statsConfig(root, statsPort)
+            routingPort = statsPort
+            routingPrefs.registerOnSharedPreferenceChangeListener(routingListener)
             val config = root.toString()
             val mtu = intent.getIntExtra(MTU, 1500)
             require(mtu in listOf(1280, 1400, 1500))
@@ -155,6 +180,7 @@ class SeyroVpnService : VpnService() {
                     if (!reachable) connectedSince.value = 0L
                     state.value = status
                     getSystemService(NotificationManager::class.java).notify(ID, notification(status))
+                    syncRouting()
                     startStats(statsPort)
                     startMonitor(currentConfig, intent.getBooleanExtra(RECONNECT, true))
                 }
@@ -181,6 +207,8 @@ class SeyroVpnService : VpnService() {
                         if (XrayEngine.running()) XrayEngine.stop()
                         if (!stopping) {
                             XrayEngine.startTun(config, tun.descriptor())
+                            appliedRouting = null
+                            syncRouting()
                             if (!stopping) reachable = TunnelProbe.check(this) { stopping }
                         }
                         if (reachable) recovery.resetFailures()
@@ -236,6 +264,10 @@ class SeyroVpnService : VpnService() {
     }
 
     private fun shutdown() {
+        routingPrefs.unregisterOnSharedPreferenceChangeListener(routingListener)
+        routingPort = 0
+        appliedRouting = null
+        routingStatus.value = ""
         statsTask?.cancel(true)
         statsTask = null
         statsSampler?.close()
