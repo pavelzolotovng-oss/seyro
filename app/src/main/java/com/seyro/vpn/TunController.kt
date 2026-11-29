@@ -19,7 +19,7 @@ class TunController(private val service: VpnService) : Closeable {
             handoff(descriptor.fd)
             tunnel = descriptor
         } catch (failure: Throwable) {
-            descriptor.close()
+            try { descriptor.close() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
             throw failure
         }
     }
