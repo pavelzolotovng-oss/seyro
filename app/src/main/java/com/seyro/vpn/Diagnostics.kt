@@ -17,7 +17,7 @@ object Diagnostics {
         HWID_OK("HWID получен"), HTTP("Ответ HTTP"),
         VPN_START("Запуск VPN"), GEO_OK("GeoIP / GeoSite проверены"),
         TUN_START("Запуск TUN / Xray"), VPN_OK("Ядро запущено; трафик не проверен"),
-        FALLBACK("Попытка резервного транспорта"), TRAFFIC_OK("HTTPS через VPN доступен"), TRAFFIC_FAIL("Проверка HTTPS через VPN не пройдена"), VPN_FAIL("Ошибка запуска VPN"), VPN_STOP("VPN остановлен"),
+        RECONNECT("Повторное подключение"), FALLBACK("Попытка резервного транспорта"), TRAFFIC_OK("HTTPS через VPN доступен"), TRAFFIC_FAIL("Проверка HTTPS через VPN не пройдена"), VPN_FAIL("Ошибка запуска VPN"), VPN_STOP("VPN остановлен"),
         TCP("Выбран Reality TCP"), XHTTP("Выбран Reality XHTTP"),
         NO_PROFILE("Нет подходящего профиля"), UPDATE_FAIL("Ошибка обновления APK")
     }
