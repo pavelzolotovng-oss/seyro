@@ -320,9 +320,8 @@ class MainActivity : ComponentActivity() {
         }
        }
        1 -> {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-         Text("Серверы", style = MaterialTheme.typography.titleLarge)
-         IconButton(enabled = !checkingServers && servers.isNotEmpty(), onClick = {
+        fun refreshServers() {
+         if (checkingServers || servers.isEmpty()) return
           checkingServers = true
           val snapshot = servers.toList()
           serverChecks = emptyMap()
@@ -355,7 +354,11 @@ class MainActivity : ComponentActivity() {
             runOnUiThread { checkingServers = false }
            }
           }.start()
-         }) {
+        }
+        LaunchedEffect(servers.toList()) { refreshServers() }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+         Text("Серверы", style = MaterialTheme.typography.titleLarge)
+         IconButton(enabled = !checkingServers && servers.isNotEmpty(), onClick = { refreshServers() }) {
           if (checkingServers) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
           else Text("↻", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
          }
@@ -375,7 +378,6 @@ class MainActivity : ComponentActivity() {
           }
          }
         }
-        if (servers.isNotEmpty()) Text("Задержка TCP до сервера", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
        }
        2 -> SubscriptionScreen(this@MainActivity)
        5 -> {
