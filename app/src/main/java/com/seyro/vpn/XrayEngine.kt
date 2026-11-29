@@ -16,6 +16,23 @@ object XrayEngine {
   return response.optJSONObject("data") ?: JSONObject()
  }
 
+ @Synchronized
+ fun verifyGeo(dir: java.io.File) {
+  for ((name, type, required) in listOf(
+   Triple("geoip", "ip", setOf("RU", "PRIVATE")),
+   Triple("geosite", "domain", setOf("RU"))
+  )) {
+   val report = java.io.File(dir, "$name.json")
+   check(!report.exists() || report.delete())
+   call("countGeoData", JSONObject().put("datDir", dir.absolutePath).put("name", name).put("geoType", type))
+   val codes = JSONObject(report.readText()).getJSONArray("codes")
+   val present = (0 until codes.length()).map { codes.getJSONObject(it) }
+    .filter { it.optInt("ruleCount") > 0 }
+    .map { it.getString("code").uppercase(java.util.Locale.ROOT) }.toSet()
+   check(present.containsAll(required)) { "Missing geo categories: " + (required - present) }
+  }
+ }
+
  fun version(): String = call("xrayVersion").getString("version")
  fun running(): Boolean = call("getXrayState").getBoolean("running")
  fun validate(config: String) {
