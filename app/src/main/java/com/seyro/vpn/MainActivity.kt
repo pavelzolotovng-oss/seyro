@@ -224,7 +224,6 @@ class MainActivity : ComponentActivity() {
        0 -> {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
          Text("SEYRO VPN", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-         IconButton(onClick = { page = 3 }) { SeyroIcon(SeyroGlyph.SETTINGS) }
         }
         val targetColor = when (vpnState) {
          "Подключено" -> androidx.compose.ui.graphics.Color(0xFF20D990)
