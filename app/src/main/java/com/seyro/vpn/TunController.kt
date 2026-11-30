@@ -15,13 +15,11 @@ class TunController(private val service: VpnService) : Closeable {
         val builder = service.Builder().setSession("SEYRO VPN").setMtu(mtu)
         builder.configure()
         val descriptor = checkNotNull(builder.establish()) { "VPN permission unavailable" }
-        try {
-            handoff(descriptor.fd)
-            tunnel = descriptor
-        } catch (failure: Throwable) {
-            try { descriptor.close() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
-            throw failure
-        }
+        // Retain ownership before invoking native code. If startup throws after
+        // partially starting Xray, the service must stop the core before closing
+        // the Android tunnel in its shutdown path.
+        tunnel = descriptor
+        handoff(descriptor.fd)
     }
 
     @Synchronized
