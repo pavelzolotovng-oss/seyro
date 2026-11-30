@@ -66,7 +66,7 @@ class SeyroVpnService : VpnService() {
     private val commandLock = Any()
     private val probeCancellation = ProbeCancellation()
     private fun cancelProbe() {
-        Thread { probeCancellation.cancel() }.start()
+        probeCancellation.cancel { disconnect -> Thread { disconnect() }.start() }
     }
     private var destroyed = false
     private var monitor: java.util.concurrent.ScheduledFuture<*>? = null
