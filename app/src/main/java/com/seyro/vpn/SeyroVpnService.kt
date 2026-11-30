@@ -36,7 +36,7 @@ class SeyroVpnService : VpnService() {
     }
     private val statsWorker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     private var statsTask: java.util.concurrent.ScheduledFuture<*>? = null
-    private var statsSampler: TrafficStats.Sampler? = null
+    @Volatile private var statsSampler: TrafficStats.Sampler? = null
     private fun statsConfig(root: org.json.JSONObject, port: Int) {
         root.put("api", org.json.JSONObject().put("tag", "seyro-stats").put("listen", "127.0.0.1:$port").put("services", org.json.JSONArray().put("StatsService").put("RoutingService")))
         root.put("stats", org.json.JSONObject())
@@ -47,7 +47,7 @@ class SeyroVpnService : VpnService() {
         statsSampler = sampler
         statsTask = statsWorker.scheduleWithFixedDelay({
             val value = if (!stopping && state.value == "Подключено") runCatching { sampler.sample() }.getOrNull() else null
-            if (!stopping) TrafficStats.speed.value = value
+            if (!stopping && statsSampler === sampler) TrafficStats.speed.value = value
         }, 0, 1, java.util.concurrent.TimeUnit.SECONDS)
     }
     private val worker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
@@ -221,7 +221,9 @@ class SeyroVpnService : VpnService() {
             networkCallback?.let { runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
             networkCallback = null
             statsTask?.cancel(true)
-            statsSampler?.close()
+            val previousSampler = statsSampler
+            statsSampler = null
+            previousSampler?.close()
             TrafficStats.speed.value = null
             TunnelProbe.latencyMs.value = null
             connectedSince.value = 0L
@@ -356,8 +358,9 @@ class SeyroVpnService : VpnService() {
         routingStatus.value = ""
         statsTask?.cancel(true)
         statsTask = null
-        statsSampler?.close()
+        val previousSampler = statsSampler
         statsSampler = null
+        previousSampler?.close()
         TrafficStats.speed.value = null
         connectedSince.value = 0L
         TunnelProbe.latencyMs.value = null
