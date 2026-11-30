@@ -62,13 +62,13 @@ class SeyroVpnService : VpnService() {
         continueExistingPeriodicTasksAfterShutdownPolicy = false
     }
     @Volatile private var stopRequested = false
-    private val stopping: Boolean get() = stopRequested || currentPhase() == VpnPhase.STOPPING
-    private val commandLock = Any()
+    private val stopping: Boolean get() = stopRequested || commands.isClosed() || currentPhase() == VpnPhase.STOPPING
+    private val commands = CommandGate()
     private val probeCancellation = ProbeCancellation()
     private fun cancelProbe() {
         probeCancellation.cancel { disconnect -> Thread { disconnect() }.start() }
     }
-    private var destroyed = false
+    
     private var monitor: java.util.concurrent.ScheduledFuture<*>? = null
     private val recovery = RecoveryPolicy()
     @Volatile private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
@@ -116,10 +116,9 @@ class SeyroVpnService : VpnService() {
             .build()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = synchronized(commandLock) {
-        if (destroyed) return START_NOT_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == SWITCH) {
-            if (!stopping && transition(VpnPhase.SWITCHING)) {
+            commands.admit({ !stopping && transition(VpnPhase.SWITCHING) }) {
                 worker.execute { switchServer(intent) }
             }
             return START_NOT_STICKY
@@ -128,7 +127,7 @@ class SeyroVpnService : VpnService() {
             requestStop()
             return START_NOT_STICKY
         }
-        if (stopping || !transition(VpnPhase.CONNECTING)) return START_NOT_STICKY
+        commands.admit({ !stopping && transition(VpnPhase.CONNECTING) }) {
         startForeground(ID, notification("Подключение…"))
         Diagnostics.record(this, Diagnostics.Event.VPN_START)
         worker.execute {
@@ -219,6 +218,7 @@ class SeyroVpnService : VpnService() {
             Diagnostics.record(this, Diagnostics.Event.VPN_FAIL)
             Log.e("SeyroVpnService", "VPN startup failed: " + failure.javaClass.simpleName)
             finishWithError()
+        }
         }
         }
         return START_NOT_STICKY
@@ -417,8 +417,8 @@ class SeyroVpnService : VpnService() {
         stopSelf()
     }
 
-    private fun requestStop() = synchronized(commandLock) {
-        if (destroyed || stopping || !transition(VpnPhase.STOPPING)) return@synchronized
+    private fun requestStop() {
+        commands.stop({ !stopping && transition(VpnPhase.STOPPING) }) {
         stopRequested = true
         cancelProbe()
         worker.execute {
@@ -428,12 +428,12 @@ class SeyroVpnService : VpnService() {
         }
     }
 
+    }
+
     override fun onRevoke() { requestStop() }
 
     override fun onDestroy() {
-        synchronized(commandLock) {
-        if (destroyed) return
-        destroyed = true
+        if (!commands.destroy {
         stopRequested = true
         cancelProbe()
         if (currentPhase() != VpnPhase.ERROR) transition(VpnPhase.STOPPING)
@@ -445,7 +445,7 @@ class SeyroVpnService : VpnService() {
             }
         }
         worker.shutdown()
-        }
+        }) return
         super.onDestroy()
     }
 }
