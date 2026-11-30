@@ -41,7 +41,7 @@ class SeyroVpnService : VpnService() {
         continueExistingPeriodicTasksAfterShutdownPolicy = false
     }
     private var statsTask: java.util.concurrent.ScheduledFuture<*>? = null
-    @Volatile private var statsSampler: TrafficStats.Sampler? = null
+    private val statsPublication = PublicationGate<TrafficStats.Sampler>()
     private fun statsConfig(root: org.json.JSONObject, port: String) {
         root.put("api", org.json.JSONObject().put("tag", "seyro-stats").put("listen", port).put("services", org.json.JSONArray().put("StatsService").put("RoutingService")))
         root.put("stats", org.json.JSONObject())
@@ -50,10 +50,10 @@ class SeyroVpnService : VpnService() {
     private fun startStats(port: String) {
         stopStats()
         val sampler = TrafficStats.Sampler(port)
-        statsSampler = sampler
+        statsPublication.activate(sampler)
         statsTask = statsWorker.scheduleWithFixedDelay({
             val value = if (!stopping && currentPhase() == VpnPhase.CONNECTED) runCatching { sampler.sample() }.getOrNull() else null
-            if (!stopping && statsSampler === sampler) TrafficStats.speed.value = value
+            statsPublication.publish(sampler) { if (!stopping) TrafficStats.speed.value = value }
         }, 0, 1, java.util.concurrent.TimeUnit.SECONDS)
     }
     private val worker = java.util.concurrent.ScheduledThreadPoolExecutor(1).apply {
@@ -356,8 +356,7 @@ class SeyroVpnService : VpnService() {
     private fun stopStats() {
         val oldTask = statsTask
         statsTask = null
-        val oldSampler = statsSampler
-        statsSampler = null
+        val oldSampler = statsPublication.clear { TrafficStats.speed.value = null }
         try {
             oldTask?.cancel(true)
         } finally {
