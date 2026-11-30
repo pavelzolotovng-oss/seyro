@@ -28,3 +28,28 @@ func duplicateAndroidTun(fd int) (int, error) {
 }
 """
 p.write_text(s)
+
+p.with_name("tun_ownership_android_test.go").write_text("""//go:build android
+
+package tun
+
+import (
+    "testing"
+    "golang.org/x/sys/unix"
+)
+
+func TestBorrowedTunOwnership(t *testing.T) {
+    var pipe [2]int
+    if err := unix.Pipe(pipe[:]); err != nil { t.Fatal(err) }
+    defer unix.Close(pipe[0])
+    defer unix.Close(pipe[1])
+    dup, err := duplicateAndroidTun(pipe[0])
+    if err != nil { t.Fatal(err) }
+    if dup == pipe[0] { t.Fatal("descriptor was not duplicated") }
+    if err := unix.Close(dup); err != nil { t.Fatal(err) }
+    if _, err := unix.FcntlInt(uintptr(pipe[0]), unix.F_GETFD, 0); err != nil {
+        t.Fatalf("original descriptor closed: %v", err)
+    }
+    if _, err := duplicateAndroidTun(-1); err == nil { t.Fatal("invalid descriptor accepted") }
+}
+""")
