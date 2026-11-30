@@ -46,4 +46,17 @@ class CoreLifecycleTest {
         catch (_: IllegalStateException) {}
         assertEquals(listOf("first", "stop"), f.calls)
     }
+    @Test fun silentNativeStartFailureIsRejected() {
+        val core = CoreLifecycle({ false }, {}, {}, { false })
+        try { core.start("config"); fail("Expected failed start") }
+        catch (_: IllegalStateException) {}
+    }
+
+    @Test fun duplicateStartIsRejected() {
+        val f = Fixture()
+        f.core.start("first")
+        try { f.core.start("second"); fail("Expected duplicate rejection") }
+        catch (_: IllegalStateException) {}
+        assertEquals(listOf("first"), f.calls)
+    }
 }
