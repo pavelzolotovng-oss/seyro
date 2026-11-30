@@ -69,9 +69,9 @@ object XrayEngine {
    call("runXray", JSONObject().put("xrayJson", root.toString()))
    check(running()) { "Xray did not start" }
   } catch (failure: Throwable) {
-   // The pinned Android native TUN constructor may close its input on
-   // failure. Do not retry or close a potentially recycled descriptor.
-   // Process termination releases all remaining kernel-owned resources.
+   // Native TUN now duplicates the borrowed descriptor. A failed core
+   // startup can still leave partially initialized native resources.
+   // Terminate rather than retry with an unknown core lifecycle state.
    android.os.Process.killProcess(android.os.Process.myPid())
    throw failure
   }
