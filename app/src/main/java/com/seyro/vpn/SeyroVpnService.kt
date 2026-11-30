@@ -42,7 +42,7 @@ class SeyroVpnService : VpnService() {
         root.put("stats", org.json.JSONObject())
         root.put("policy", org.json.JSONObject().put("system", org.json.JSONObject().put("statsOutboundUplink", true).put("statsOutboundDownlink", true)))
     }
-    private fun startStats(port: Int) {
+    private fun startStats(port: String) {
         val sampler = TrafficStats.Sampler(port)
         statsSampler = sampler
         statsTask = statsWorker.scheduleWithFixedDelay({
