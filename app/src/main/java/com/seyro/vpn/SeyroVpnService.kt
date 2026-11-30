@@ -396,11 +396,11 @@ class SeyroVpnService : VpnService() {
     private fun shutdown() = cleanup.run { releaseResources() }
 
     private fun releaseResources() {
-        routingPrefs.unregisterOnSharedPreferenceChangeListener(routingListener)
+        runCatching { routingPrefs.unregisterOnSharedPreferenceChangeListener(routingListener) }.onFailure { Log.e("SeyroVpnService", "Routing listener cleanup failed", it) }
         routingPort = ""
         appliedRouting = null
         routingStatus.value = ""
-        stopBackgroundTasks()
+        runCatching { stopBackgroundTasks() }.onFailure { Log.e("SeyroVpnService", "Background cleanup failed", it) }
         if (ownsCore) {
             val stopped = runCatching {
                 lifecycle.stop()
@@ -415,7 +415,7 @@ class SeyroVpnService : VpnService() {
         }
         protector?.let { runCatching { it.resetDns() }.onFailure { Diagnostics.detail(this, "Native DNS reset failed") } }
         protector = null
-        runCatching { tun.close() }
+        runCatching { tun.close() }.onFailure { Log.e("SeyroVpnService", "TUN close failed", it) }
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
