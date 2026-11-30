@@ -64,6 +64,10 @@ class SeyroVpnService : VpnService() {
     @Volatile private var stopRequested = false
     private val stopping: Boolean get() = stopRequested || currentPhase() == VpnPhase.STOPPING
     private val commandLock = Any()
+    private val probeCancellation = ProbeCancellation()
+    private fun cancelProbe() {
+        Thread { probeCancellation.cancel() }.start()
+    }
     private var destroyed = false
     private var monitor: java.util.concurrent.ScheduledFuture<*>? = null
     private val recovery = RecoveryPolicy()
@@ -179,7 +183,7 @@ class SeyroVpnService : VpnService() {
                 Diagnostics.record(this, Diagnostics.Event.VPN_OK)
                 getSystemService(NotificationManager::class.java).notify(ID, notification("Ядро запущено"))
                 var currentConfig = config
-                var reachable = TunnelProbe.check(this) { stopping }
+                var reachable = TunnelProbe.check(this, probeCancellation) { stopping }
                 val alternate = intent.getStringExtra(FALLBACK)
                 if (!reachable && !stopping && alternate != null) {
                     Diagnostics.record(this, Diagnostics.Event.TRAFFIC_FAIL)
@@ -189,14 +193,14 @@ class SeyroVpnService : VpnService() {
                     statsConfig(replacement, statsPort)
                     currentConfig = replacement.toString()
                     if (lifecycle.restart(currentConfig)) {
-                        if (!stopping) reachable = TunnelProbe.check(this) { stopping }
+                        if (!stopping) reachable = TunnelProbe.check(this, probeCancellation) { stopping }
                     }
                 }
                 if (!reachable && !stopping && intent.getBooleanExtra(RECONNECT, true)) {
                     Diagnostics.record(this, Diagnostics.Event.RECONNECT)
                     // Keep the Android tunnel established during the bounded retry.
                     if (lifecycle.restart(currentConfig)) {
-                        if (!stopping) reachable = TunnelProbe.check(this) { stopping }
+                        if (!stopping) reachable = TunnelProbe.check(this, probeCancellation) { stopping }
                     }
                 }
                 if (!stopping) {
@@ -238,7 +242,7 @@ class SeyroVpnService : VpnService() {
             if (!lifecycle.restart(config)) return
             appliedRouting = null
             syncRouting()
-            var reachable = TunnelProbe.check(this) { stopping }
+            var reachable = TunnelProbe.check(this, probeCancellation) { stopping }
             val alternate = intent.getStringExtra(FALLBACK)
             if (!reachable && !stopping && alternate != null) {
                 val replacement = org.json.JSONObject(alternate)
@@ -248,7 +252,7 @@ class SeyroVpnService : VpnService() {
                 if (!lifecycle.restart(config)) return
                 appliedRouting = null
                 syncRouting()
-                reachable = TunnelProbe.check(this) { stopping }
+                reachable = TunnelProbe.check(this, probeCancellation) { stopping }
             }
             if (stopping) return
             if (!reachable) error("New server unreachable")
@@ -266,7 +270,7 @@ class SeyroVpnService : VpnService() {
                     if (!lifecycle.restart(previous)) return@runCatching false
                     appliedRouting = null
                     syncRouting()
-                    val reachable = TunnelProbe.check(this) { stopping }
+                    val reachable = TunnelProbe.check(this, probeCancellation) { stopping }
                     if (stopping) return@runCatching false
                     previousLink?.let { runCatching { ServerStore(this).select(it) } }
                     val status = if (reachable) VpnPhase.CONNECTED else VpnPhase.UNREACHABLE
@@ -290,13 +294,13 @@ class SeyroVpnService : VpnService() {
             val initialPhase = currentPhase()
             if (!stopping && initialPhase in setOf(VpnPhase.CONNECTED, VpnPhase.UNREACHABLE)) {
                 try {
-                    var reachable = XrayEngine.running() && TunnelProbe.check(this) { stopping }
+                    var reachable = XrayEngine.running() && TunnelProbe.check(this, probeCancellation) { stopping }
                     if (currentPhase() == initialPhase && recovery.shouldRetry(reachable, reconnect, stopping, android.os.SystemClock.elapsedRealtime())) {
                         Diagnostics.record(this, Diagnostics.Event.RECONNECT)
                         if (lifecycle.restart(config)) {
                             appliedRouting = null
                             syncRouting()
-                            if (!stopping) reachable = TunnelProbe.check(this) { stopping }
+                            if (!stopping) reachable = TunnelProbe.check(this, probeCancellation) { stopping }
                         }
                         if (reachable) recovery.resetFailures()
                     }
@@ -407,6 +411,7 @@ class SeyroVpnService : VpnService() {
     private fun finishWithError() {
         val reportError = !stopping
         stopRequested = true
+        cancelProbe()
         shutdown()
         if (reportError) transition(VpnPhase.ERROR)
         stopSelf()
@@ -415,6 +420,7 @@ class SeyroVpnService : VpnService() {
     private fun requestStop() = synchronized(commandLock) {
         if (destroyed || stopping || !transition(VpnPhase.STOPPING)) return@synchronized
         stopRequested = true
+        cancelProbe()
         worker.execute {
             shutdown()
             Diagnostics.record(this, Diagnostics.Event.VPN_STOP)
@@ -426,8 +432,10 @@ class SeyroVpnService : VpnService() {
 
     override fun onDestroy() {
         synchronized(commandLock) {
+        if (destroyed) return
         destroyed = true
         stopRequested = true
+        cancelProbe()
         if (currentPhase() != VpnPhase.ERROR) transition(VpnPhase.STOPPING)
         worker.execute {
             try { shutdown() } finally { statsWorker.shutdownNow() }
