@@ -48,7 +48,7 @@ class SeyroVpnService : VpnService() {
         val sampler = TrafficStats.Sampler(port)
         statsSampler = sampler
         statsTask = statsWorker.scheduleWithFixedDelay({
-            val value = if (!stopping && state.value == "Подключено") runCatching { sampler.sample() }.getOrNull() else null
+            val value = if (!stopping && currentPhase() == VpnPhase.CONNECTED) runCatching { sampler.sample() }.getOrNull() else null
             if (!stopping && statsSampler === sampler) TrafficStats.speed.value = value
         }, 0, 1, java.util.concurrent.TimeUnit.SECONDS)
     }
@@ -62,7 +62,18 @@ class SeyroVpnService : VpnService() {
     companion object {
         val routingStatus = kotlinx.coroutines.flow.MutableStateFlow("")
         val connectedSince = kotlinx.coroutines.flow.MutableStateFlow(0L)
-        val state = kotlinx.coroutines.flow.MutableStateFlow("Не подключено")
+        private val mutableState = kotlinx.coroutines.flow.MutableStateFlow(VpnPhase.DISCONNECTED.label)
+        val state: kotlinx.coroutines.flow.StateFlow<String> = mutableState
+        private var phase = VpnPhase.DISCONNECTED
+        private val phaseLock = Any()
+        private fun currentPhase() = synchronized(phaseLock) { phase }
+        private fun transition(next: VpnPhase, expected: VpnPhase? = null): Boolean = synchronized(phaseLock) {
+            if (expected != null && phase != expected) return@synchronized false
+            if (!phase.allows(next)) return@synchronized false
+            phase = next
+            mutableState.value = next.label
+            true
+        }
         const val START = "com.seyro.vpn.START"
         const val SWITCH = "com.seyro.vpn.SWITCH"
         const val STOP = "com.seyro.vpn.STOP"
@@ -93,8 +104,7 @@ class SeyroVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == SWITCH) {
-            if (!stopping && state.value in listOf("Подключено", "VPN: нет ответа")) {
-                state.value = "Переключение сервера…"
+            if (!stopping && transition(VpnPhase.SWITCHING)) {
                 worker.execute { switchServer(intent) }
             }
             return START_NOT_STICKY
@@ -103,9 +113,8 @@ class SeyroVpnService : VpnService() {
             requestStop()
             return START_NOT_STICKY
         }
-        if (state.value in listOf("Подключение…", "Ядро запущено", "Подключено", "VPN: нет ответа") || state.value == "Переключение сервера…" || stopping) return START_NOT_STICKY
+        if (stopping || !transition(VpnPhase.CONNECTING)) return START_NOT_STICKY
         startForeground(ID, notification("Подключение…"))
-        state.value = "Подключение…"
         Diagnostics.record(this, Diagnostics.Event.VPN_START)
         worker.execute {
         try {
@@ -155,7 +164,7 @@ class SeyroVpnService : VpnService() {
                 lifecycle.start(config)
             }
             if (!stopping) {
-                state.value = "Ядро запущено"
+                if (!transition(VpnPhase.CORE_STARTED)) return@execute
                 Diagnostics.record(this, Diagnostics.Event.VPN_OK)
                 getSystemService(NotificationManager::class.java).notify(ID, notification("Ядро запущено"))
                 var currentConfig = config
@@ -180,12 +189,12 @@ class SeyroVpnService : VpnService() {
                     }
                 }
                 if (!stopping) {
-                    val status = if (reachable) "Подключено" else "VPN: нет ответа"
+                    val status = if (reachable) VpnPhase.CONNECTED else VpnPhase.UNREACHABLE
                     Diagnostics.record(this, if (reachable) Diagnostics.Event.TRAFFIC_OK else Diagnostics.Event.TRAFFIC_FAIL)
                     if (reachable && connectedSince.value == 0L) connectedSince.value = android.os.SystemClock.elapsedRealtime()
                     if (!reachable) connectedSince.value = 0L
-                    state.value = status
-                    getSystemService(NotificationManager::class.java).notify(ID, notification(status))
+                    if (!transition(status, VpnPhase.CORE_STARTED)) return@execute
+                    getSystemService(NotificationManager::class.java).notify(ID, notification(status.label))
                     syncRouting()
                     startStats(statsPort)
                     startMonitor(currentConfig, intent.getBooleanExtra(RECONNECT, true))
@@ -233,10 +242,10 @@ class SeyroVpnService : VpnService() {
             if (stopping) return
             if (!reachable) error("New server unreachable")
             recovery.resetFailures()
-            val status = if (reachable) "Подключено" else "VPN: нет ответа"
+            val status = if (reachable) VpnPhase.CONNECTED else VpnPhase.UNREACHABLE
             if (reachable) connectedSince.value = android.os.SystemClock.elapsedRealtime()
-            state.value = status
-            getSystemService(NotificationManager::class.java).notify(ID, notification(status))
+            if (!transition(status, VpnPhase.SWITCHING)) return
+            getSystemService(NotificationManager::class.java).notify(ID, notification(status.label))
             startStats(routingPort)
             startMonitor(config, intent.getBooleanExtra(RECONNECT, true))
         } catch (failure: Exception) {
@@ -249,10 +258,10 @@ class SeyroVpnService : VpnService() {
                     val reachable = TunnelProbe.check(this) { stopping }
                     if (stopping) return@runCatching false
                     previousLink?.let { runCatching { ServerStore(this).select(it) } }
-                    val status = if (reachable) "Подключено" else "VPN: нет ответа"
-                    state.value = status
+                    val status = if (reachable) VpnPhase.CONNECTED else VpnPhase.UNREACHABLE
+                    if (!transition(status, VpnPhase.SWITCHING)) return@runCatching false
                     if (reachable) connectedSince.value = android.os.SystemClock.elapsedRealtime()
-                    getSystemService(NotificationManager::class.java).notify(ID, notification(status))
+                    getSystemService(NotificationManager::class.java).notify(ID, notification(status.label))
                     startStats(routingPort)
                     startMonitor(previous, intent.getBooleanExtra(RECONNECT, true))
                     true
@@ -267,10 +276,11 @@ class SeyroVpnService : VpnService() {
         stopMonitor()
         monitoredConfig = config
         val tick = Runnable {
-            if (!stopping) {
+            val initialPhase = currentPhase()
+            if (!stopping && initialPhase in setOf(VpnPhase.CONNECTED, VpnPhase.UNREACHABLE)) {
                 try {
                     var reachable = XrayEngine.running() && TunnelProbe.check(this) { stopping }
-                    if (recovery.shouldRetry(reachable, reconnect, stopping, android.os.SystemClock.elapsedRealtime())) {
+                    if (currentPhase() == initialPhase && recovery.shouldRetry(reachable, reconnect, stopping, android.os.SystemClock.elapsedRealtime())) {
                         Diagnostics.record(this, Diagnostics.Event.RECONNECT)
                         if (lifecycle.restart(config)) {
                             appliedRouting = null
@@ -279,14 +289,14 @@ class SeyroVpnService : VpnService() {
                         }
                         if (reachable) recovery.resetFailures()
                     }
-                    if (!stopping) {
-                        val status = if (reachable) "Подключено" else "VPN: нет ответа"
+                    if (!stopping && currentPhase() == initialPhase) {
+                        val status = if (reachable) VpnPhase.CONNECTED else VpnPhase.UNREACHABLE
                         if (reachable && connectedSince.value == 0L) connectedSince.value = android.os.SystemClock.elapsedRealtime()
                         if (!reachable) connectedSince.value = 0L
-                        if (state.value != status) {
+                        if (currentPhase() != status) {
                             Diagnostics.record(this, if (reachable) Diagnostics.Event.TRAFFIC_OK else Diagnostics.Event.TRAFFIC_FAIL)
-                            state.value = status
-                            getSystemService(NotificationManager::class.java).notify(ID, notification(status))
+                            if (!transition(status, initialPhase)) return@Runnable
+                            getSystemService(NotificationManager::class.java).notify(ID, notification(status.label))
                         }
                     }
                 } catch (failure: Exception) {
@@ -385,17 +395,16 @@ class SeyroVpnService : VpnService() {
         val reportError = !stopping
         stopping = true
         shutdown()
-        if (reportError) state.value = "Ошибка запуска VPN"
+        if (reportError) transition(VpnPhase.ERROR)
         stopSelf()
     }
 
     private fun requestStop() {
-        if (stopping) return
+        if (stopping || !transition(VpnPhase.STOPPING)) return
         stopping = true
-        state.value = "Отключение…"
         worker.execute {
             shutdown()
-            state.value = "Не подключено"
+            transition(VpnPhase.DISCONNECTED)
             Diagnostics.record(this, Diagnostics.Event.VPN_STOP)
             stopSelf()
         }
@@ -407,7 +416,10 @@ class SeyroVpnService : VpnService() {
         stopping = true
         worker.execute {
             shutdown()
-            if (state.value != "Ошибка запуска VPN") state.value = "Не подключено"
+            if (currentPhase() != VpnPhase.ERROR) {
+                transition(VpnPhase.STOPPING)
+                transition(VpnPhase.DISCONNECTED)
+            }
         }
         worker.shutdown()
         statsWorker.shutdownNow()
