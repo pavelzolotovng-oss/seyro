@@ -24,8 +24,20 @@ class UpgradeTest {
         assertEquals(setOf("com.example.test"), prefs.getStringSet("excluded_apps", emptySet()))
         val requireEncrypted = InstrumentationRegistry.getArguments().getString("requireEncrypted") == "true"
         if (requireEncrypted || subscription.getInt("encrypted_schema", 0) == 1) {
-            val store = com.seyro.vpn.ServerStore(context)
-            assertEquals("https://sub.seyro.link/test-fixture", store.subscriptionUrl())
+            val rawBefore = subscription.getString("url", null)
+            // UI baseline can contain newer storage code than the published target.
+            // Verify the persisted ciphertext independently of the installed app API.
+            if (requireEncrypted) {
+                val store = com.seyro.vpn.ServerStore(context)
+                assertEquals("https://sub.seyro.link/test-fixture", store.subscriptionUrl())
+            } else {
+                val bytes = android.util.Base64.decode(requireNotNull(rawBefore).removePrefix("gcm1:"), android.util.Base64.NO_WRAP)
+                val keys = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(javax.crypto.Cipher.DECRYPT_MODE, keys.getKey("seyro.subscription.aes.v1", null), javax.crypto.spec.GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
+                cipher.updateAAD("url".toByteArray(Charsets.UTF_8))
+                assertEquals("https://sub.seyro.link/test-fixture", String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8))
+            }
             assertTrue(subscription.getString("url", null)!!.startsWith("gcm1:"))
             assertEquals(1, subscription.getInt("encrypted_schema", 0))
         } else {
