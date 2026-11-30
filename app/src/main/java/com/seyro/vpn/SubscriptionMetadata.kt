@@ -9,7 +9,8 @@ object SubscriptionMetadata {
         val uri = java.net.URI(value)
         value.takeIf { uri.scheme.equals("https", true) && uri.userInfo == null &&
             uri.host?.lowercase(java.util.Locale.ROOT) in setOf("seyro.link", "seyro.ru", "sub.seyro.link", "sub.seyro.ru") &&
-            uri.port in listOf(-1,443) }
+            uri.port in listOf(-1,443) &&
+            uri.host?.lowercase(java.util.Locale.ROOT) in setOf("seyro.link", "seyro.ru") }
     }.getOrNull()
     fun decode(value: String): String = runCatching {
         if (value.startsWith("base64:", true)) String(android.util.Base64.decode(value.substringAfter(':'), android.util.Base64.DEFAULT), Charsets.UTF_8)
