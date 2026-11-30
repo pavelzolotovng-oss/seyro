@@ -21,10 +21,8 @@ fun SubscriptionScreen(context: Context) {
  val store = remember { ServerStore(context) }
  val scope = rememberCoroutineScope()
  var info by remember { mutableStateOf(prefs.getString("subscription_info", null)) }
- var profileTitle by remember { mutableStateOf(prefs.getString("profile_title", null)) }
  var metadata by remember { mutableStateOf(SubscriptionMetadata.read(prefs)) }
  var updated by remember { mutableStateOf(prefs.getLong("updated_at", 0L)) }
- var count by remember { mutableStateOf(store.servers().size) }
  var loading by remember { mutableStateOf(false) }
  var saved by remember { mutableStateOf(prefs.contains("url")) }
  var url by remember { mutableStateOf("") }
@@ -43,9 +41,7 @@ fun SubscriptionScreen(context: Context) {
     store.replace(candidate, links, result)
     metadata = SubscriptionMetadata.read(prefs)
     info = result.info
-    profileTitle = result.title
     updated = prefs.getLong("updated_at", 0L)
-    count = links.size
     Diagnostics.record(context, Diagnostics.Event.SUB_OK, links.size)
     saved = true
     url = ""
@@ -84,7 +80,7 @@ fun SubscriptionScreen(context: Context) {
   val accent = if (active) androidx.compose.ui.graphics.Color(0xFF15966B) else if (expired || exhausted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
   val date = expiry?.let { java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it * 1000)) }
   val announce = SubscriptionMetadata.decode(metadata.optString("announce"))
-  val tariff = Regex("(?i)ваш\\s+тариф\\s*[:—-]?\\s*[«\"]?([^»\"\\n;,.]+)").find(announce)?.groupValues?.get(1)?.trim()
+  val tariff = Regex("(?i)(?:ваш\\s+)?тариф\\s*[:—-]?\\s*[«\"]([^»\"\\n]+)[»\"]").find(announce)?.groupValues?.get(1)?.trim()
   Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
    border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.25f))) {
@@ -95,7 +91,7 @@ fun SubscriptionScreen(context: Context) {
      }
      Column(Modifier.weight(1f)) {
       Text(status, color = accent, style = MaterialTheme.typography.titleLarge)
-      Text(tariff?.takeIf { it.isNotBlank() }?.let { "Тариф «$it»" } ?: profileTitle?.let { SubscriptionMetadata.decode(it) } ?: "Тариф не указан", color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(tariff?.takeIf { it.isNotBlank() }?.let { "Тариф «$it»" } ?: "Тариф не указан", color = MaterialTheme.colorScheme.onSurfaceVariant)
       Text(date?.let { "Действует до $it" } ?: "Срок не указан", style = MaterialTheme.typography.bodySmall)
      }
     }
@@ -104,7 +100,6 @@ fun SubscriptionScreen(context: Context) {
      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
       Text("Осталось", color = MaterialTheme.colorScheme.onSurfaceVariant)
       Text(expiry?.let { "${kotlin.math.ceil((it * 1000 - now).coerceAtLeast(0L) / 86400000.0).toLong()} дн." } ?: "—", style = MaterialTheme.typography.headlineSmall)
-      if (date != null) Text("До $date", style = MaterialTheme.typography.bodySmall)
      }
      Column(Modifier.weight(1.35f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
       Text("Использовано", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -116,14 +111,19 @@ fun SubscriptionScreen(context: Context) {
       }
      }
     }
-   }
-  }
-  Card(Modifier.fillMaxWidth()) {
-   Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    if (announce.isNotBlank()) Text(announce, style = MaterialTheme.typography.bodyMedium)
-    Text("Интервал обновления: " + SubscriptionMetadata.intervalMillis(metadata) / 3600000L + " ч")
-    Text("Профилей: $count")
-    if (updated > 0L) Text("Обновлено: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(updated)))
+    if (announce.isNotBlank()) {
+     HorizontalDivider()
+     Text(announce, style = MaterialTheme.typography.bodyMedium)
+    }
+    HorizontalDivider()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+     Text("Интервал обновления", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+     Text((metadata.optString("profile-update-interval").toLongOrNull()?.takeIf { it > 0 }?.let { "$it ч" } ?: "Не указан"), style = MaterialTheme.typography.bodySmall)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+     Text("Последнее обновление", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+     Text(if (updated > 0L) java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(updated)) else "—", style = MaterialTheme.typography.bodySmall)
+    }
    }
   }
  }
@@ -151,7 +151,6 @@ fun SubscriptionScreen(context: Context) {
    if (runCatching { store.clear() }.isFailure) { message = "Не удалось удалить подписку"; return@TextButton }
    metadata = org.json.JSONObject()
    info = null
-   profileTitle = null
    saved = false
    confirmRemove = false
    message = "Подписка удалена"
