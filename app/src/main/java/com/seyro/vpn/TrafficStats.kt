@@ -4,7 +4,6 @@ import com.google.protobuf.CodedInputStream
 import com.google.protobuf.CodedOutputStream
 import io.grpc.MethodDescriptor
 import io.grpc.CallOptions
-import io.grpc.okhttp.OkHttpChannelBuilder
 import io.grpc.stub.ClientCalls
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -23,8 +22,8 @@ object TrafficStats {
   .setType(MethodDescriptor.MethodType.UNARY)
   .setFullMethodName("xray.app.stats.command.StatsService/QueryStats")
   .setRequestMarshaller(codec).setResponseMarshaller(codec).build()
- class Sampler(port: Int) : AutoCloseable {
-  private val channel = OkHttpChannelBuilder.forAddress("127.0.0.1", port).usePlaintext().build()
+ class Sampler(port: String) : AutoCloseable {
+  private val channel = LocalGrpc.channel(port)
   private var previous: Pair<Long, Long>? = null
   private var time = 0L
   fun sample(): Speed? {

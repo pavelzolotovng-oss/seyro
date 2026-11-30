@@ -12,7 +12,7 @@ class SeyroVpnService : VpnService() {
     private val tun by lazy { TunController(this) }
     private var protector: SocketProtector? = null
     private var ownsCore = false
-    private var routingPort = 0
+    private var routingPort = ""
     private var appliedRouting: Pair<Boolean, Boolean>? = null
     private val routingPrefs by lazy { getSharedPreferences("vpn_settings", MODE_PRIVATE) }
     private val routingListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -22,7 +22,7 @@ class SeyroVpnService : VpnService() {
     }
     private fun syncRouting() {
         val desired = routingPrefs.getBoolean("bypass_ru", true) to routingPrefs.getBoolean("bypass_lan", true)
-        if (routingPort == 0 || desired == appliedRouting) return
+        if (routingPort.isEmpty() || desired == appliedRouting) return
         routingStatus.value = "Применение маршрутизации…"
         try {
             HotRouting.apply(routingPort, desired.first, desired.second)
@@ -37,8 +37,8 @@ class SeyroVpnService : VpnService() {
     private val statsWorker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     private var statsTask: java.util.concurrent.ScheduledFuture<*>? = null
     @Volatile private var statsSampler: TrafficStats.Sampler? = null
-    private fun statsConfig(root: org.json.JSONObject, port: Int) {
-        root.put("api", org.json.JSONObject().put("tag", "seyro-stats").put("listen", "127.0.0.1:$port").put("services", org.json.JSONArray().put("StatsService").put("RoutingService")))
+    private fun statsConfig(root: org.json.JSONObject, port: String) {
+        root.put("api", org.json.JSONObject().put("tag", "seyro-stats").put("listen", port).put("services", org.json.JSONArray().put("StatsService").put("RoutingService")))
         root.put("stats", org.json.JSONObject())
         root.put("policy", org.json.JSONObject().put("system", org.json.JSONObject().put("statsOutboundUplink", true).put("statsOutboundDownlink", true)))
     }
@@ -116,7 +116,7 @@ class SeyroVpnService : VpnService() {
             val env = root.optJSONObject("env") ?: org.json.JSONObject()
             env.put("xray.location.asset", geo.absolutePath)
             root.put("env", env)
-            val statsPort = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
+            val statsPort = java.io.File(cacheDir, "grpc-" + java.util.UUID.randomUUID().toString().take(12)).absolutePath
             statsConfig(root, statsPort)
             routingPort = statsPort
             routingPrefs.registerOnSharedPreferenceChangeListener(routingListener)
@@ -353,7 +353,7 @@ class SeyroVpnService : VpnService() {
 
     private fun shutdown() {
         routingPrefs.unregisterOnSharedPreferenceChangeListener(routingListener)
-        routingPort = 0
+        routingPort = ""
         appliedRouting = null
         routingStatus.value = ""
         statsTask?.cancel(true)

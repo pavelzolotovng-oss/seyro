@@ -1,0 +1,46 @@
+package com.seyro.vpn
+
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
+import io.grpc.okhttp.OkHttpChannelBuilder
+import java.net.Socket
+import java.net.SocketAddress
+import java.net.InetAddress
+import javax.net.SocketFactory
+
+/** gRPC HTTP/2 over an app-private filesystem Unix socket, never TCP. */
+internal object LocalGrpc {
+    fun channel(path: String) = OkHttpChannelBuilder.forAddress("localhost", 1)
+        .socketFactory(UnixFactory(path)).usePlaintext().build()
+
+    private class UnixFactory(private val path: String) : SocketFactory() {
+        override fun createSocket(): Socket = UnixSocket(path)
+        override fun createSocket(host: String, port: Int): Socket = createSocket().apply { connect(java.net.InetSocketAddress(host, port)) }
+        override fun createSocket(host: String, port: Int, local: InetAddress, localPort: Int): Socket = createSocket(host, port)
+        override fun createSocket(host: InetAddress, port: Int): Socket = createSocket(host.hostAddress ?: "localhost", port)
+        override fun createSocket(host: InetAddress, port: Int, local: InetAddress, localPort: Int): Socket = createSocket(host, port)
+    }
+
+    private class UnixSocket(private val path: String) : Socket() {
+        private val local = LocalSocket()
+        @Volatile private var closed = false
+        override fun connect(endpoint: SocketAddress?) = connect(endpoint, 0)
+        override fun connect(endpoint: SocketAddress?, timeout: Int) {
+            check(!closed)
+            local.connect(LocalSocketAddress(path, LocalSocketAddress.Namespace.FILESYSTEM))
+        }
+        override fun getInputStream() = local.inputStream
+        override fun getOutputStream() = local.outputStream
+        override fun setTcpNoDelay(on: Boolean) {}
+        override fun setKeepAlive(on: Boolean) {}
+        override fun setSoTimeout(timeout: Int) { local.soTimeout = timeout }
+        override fun getSoTimeout() = local.soTimeout
+        override fun isConnected() = local.isConnected && !closed
+        override fun isClosed() = closed
+        override fun getRemoteSocketAddress(): SocketAddress = java.net.InetSocketAddress.createUnresolved("localhost", 1)
+        override fun getLocalSocketAddress(): SocketAddress = java.net.InetSocketAddress.createUnresolved("localhost", 0)
+        override fun shutdownInput() { local.shutdownInput() }
+        override fun shutdownOutput() { local.shutdownOutput() }
+        override fun close() { closed = true; local.close() }
+    }
+}

@@ -3,7 +3,6 @@ package com.seyro.vpn
 import com.google.protobuf.CodedOutputStream
 import io.grpc.CallOptions
 import io.grpc.MethodDescriptor
-import io.grpc.okhttp.OkHttpChannelBuilder
 import io.grpc.stub.ClientCalls
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -50,8 +49,8 @@ object HotRouting {
   .setType(MethodDescriptor.MethodType.UNARY)
   .setFullMethodName("xray.app.router.command.RoutingService/AddRule")
   .setRequestMarshaller(codec).setResponseMarshaller(codec).build()
- fun apply(port: Int, ru: Boolean, lan: Boolean) {
-  val channel = OkHttpChannelBuilder.forAddress("127.0.0.1", port).usePlaintext().build()
+ fun apply(port: String, ru: Boolean, lan: Boolean) {
+  val channel = LocalGrpc.channel(port)
   try {
    ClientCalls.blockingUnaryCall(channel, method, CallOptions.DEFAULT.withDeadlineAfter(8, TimeUnit.SECONDS), request(ru, lan))
   } finally { channel.shutdownNow() }
