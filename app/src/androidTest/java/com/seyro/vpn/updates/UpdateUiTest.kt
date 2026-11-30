@@ -45,7 +45,21 @@ class UpdateUiTest {
         click("Проверить обновления")
         reveal("Скачать APK")
         click("Скачать APK", 60000)
-        assertTrue(device.wait(Until.hasObject(By.text("Обновление готово к установке")), 180000))
+        val ready = By.text("Обновление готово к установке")
+        // A published release download can be slow or transiently fail on hosted CI.
+        // Retry only when the download button is enabled again; never bypass verification.
+        var completed = device.wait(Until.hasObject(ready), 240000)
+        if (!completed) {
+            val retry = device.findObject(By.text("Скачать APK").enabled(true))
+            if (retry != null) retry.click()
+            completed = device.wait(Until.hasObject(ready), 240000)
+        }
+        if (!completed) {
+            device.dumpWindowHierarchy(java.io.File(context.cacheDir, "update-ui-failure.xml"))
+            val visible = device.findObjects(By.clazz("android.widget.TextView"))
+                .mapNotNull { it.text }.filter { it.contains("обновлен", true) || it.contains("APK", true) || it.contains("ошиб", true) }
+            fail("Verified update not ready: " + visible.joinToString(" | ").take(500))
+        }
         reveal("Установить обновление")
         click("Установить обновление")
         assertTrue("System installer did not appear", device.wait(Until.hasObject(
