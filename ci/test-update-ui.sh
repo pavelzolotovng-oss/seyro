@@ -21,10 +21,17 @@ adb install -t upgrade-test.apk
 adb shell am instrument -w -e class com.seyro.vpn.updates.UpgradeTest#seed com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/ui-seed.txt
 grep -F 'OK (1 test)' emulator-results/ui-seed.txt
 adb shell appops set com.seyro.vpn REQUEST_INSTALL_PACKAGES allow
-adb shell am instrument -w -e class com.seyro.vpn.updates.UpdateUiTest -e expectedCode "$code" com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/ui.txt
-grep -F 'OK (1 test)' emulator-results/ui.txt
-
-# The target process is killed by package replacement, so confirm outside its instrumentation.
+adb logcat -c
+adb shell am instrument -w -e class com.seyro.vpn.updates.UpdateUiTest -e expectedCode "$code" com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner > emulator-results/ui.txt 2>&1 &
+ui_pid=$!
+# Wait for the test to verify the downloaded APK and open the real installer.
+# Do not let instrumentation exit before the host confirms the dialog.
+for attempt in $(seq 1 600); do
+  if adb logcat -d -s System.out:I | grep -F 'SEYRO_INSTALLER_READY' > /dev/null; then break; fi
+  if ! kill -0 "$ui_pid" 2>/dev/null; then cat emulator-results/ui.txt; exit 1; fi
+  sleep 2
+done
+adb logcat -d -s System.out:I | grep -F 'SEYRO_INSTALLER_READY'
 python3 ci/confirm-installer.py "$code" | tee emulator-results/ui-confirm.txt
 for attempt in $(seq 1 60); do
   installed="$(adb shell dumpsys package com.seyro.vpn | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | sed -n '1p' | tr -d '\r')"
@@ -32,6 +39,7 @@ for attempt in $(seq 1 60); do
   sleep 2
 done
 test "$installed" = "$code"
+wait "$ui_pid" || true
 adb shell am force-stop com.seyro.vpn
 adb shell am start -W -n com.seyro.vpn/.MainActivity | tee emulator-results/relaunch.txt
 grep -F 'Status: ok' emulator-results/relaunch.txt

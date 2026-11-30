@@ -67,5 +67,9 @@ class UpdateUiTest {
             device.wait(Until.hasObject(By.pkg("com.android.packageinstaller")), 10000))
         val file = java.io.File(context.cacheDir, "updates/seyro-$expected.apk")
         assertTrue("Verified APK missing", file.isFile)
+        // Host confirms while instrumentation is still alive; package replacement may kill this process.
+        println("SEYRO_INSTALLER_READY")
+        android.os.SystemClock.sleep(180000)
+        fail("Host did not replace the package within the confirmation window")
     }
 }
