@@ -69,37 +69,58 @@ fun SubscriptionScreen(context: Context) {
   val download = fields["download"]
   val total = fields["total"]
   val expiry = fields["expire"]?.takeIf { it in 1..253402300799L }
-  fun gb(bytes: Double) = String.format(java.util.Locale.getDefault(), "%.2f ГБ", bytes / 1_073_741_824.0)
-  Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-   Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    val title = profileTitle?.let { SubscriptionMetadata.decode(it) }
-    Text(title?.take(100)?.takeIf { it.isNotBlank() } ?: "Подписка", style = MaterialTheme.typography.titleMedium)
-    Text("Окончание: " + (expiry?.let { java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it * 1000)) } ?: "Нет данных"))
-    if (expiry != null) Text(if (expiry * 1000 <= System.currentTimeMillis()) "Срок истёк" else "Осталось дней: " + kotlin.math.ceil((expiry * 1000 - System.currentTimeMillis()) / 86400000.0).toLong())
-    HorizontalDivider()
-    Text("Трафик", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-    if (upload != null && download != null) Text("Использовано: " + gb(upload.toDouble() + download.toDouble()))
-    Text("Лимит: " + (total?.let { if (it == 0L) "Безлимит" else gb(it.toDouble()) } ?: "Нет данных"))
-    if (upload != null && download != null && total != null && total > 0L) {
-     val used = upload.toDouble() + download.toDouble()
-     val fraction = (used / total).coerceIn(0.0, 1.0).toFloat()
-     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-      Text("Израсходовано", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(String.format(java.util.Locale.getDefault(), "%.1f %%", used / total * 100), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false)
+  fun gb(bytes: Double) = String.format(java.util.Locale.getDefault(), "%.1f ГБ", bytes / 1_073_741_824.0)
+  val now = System.currentTimeMillis()
+  val used = if (upload != null && download != null) upload.toDouble() + download.toDouble() else null
+  val expired = expiry != null && expiry * 1000 <= now
+  val exhausted = total != null && total > 0 && used != null && used >= total
+  val active = !expired && !exhausted && expiry != null
+  val status = when {
+   expired -> "Срок подписки истёк"
+   exhausted -> "Лимит трафика исчерпан"
+   active -> "Подписка активна"
+   else -> "Статус подписки неизвестен"
+  }
+  val accent = if (active) androidx.compose.ui.graphics.Color(0xFF15966B) else if (expired || exhausted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+  val date = expiry?.let { java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it * 1000)) }
+  val announce = SubscriptionMetadata.decode(metadata.optString("announce"))
+  val tariff = Regex("(?i)ваш\\s+тариф\\s*[:—-]?\\s*[«\"]?([^»\"\\n;,.]+)").find(announce)?.groupValues?.get(1)?.trim()
+  Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+   colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+   border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.25f))) {
+   Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+     Surface(shape = androidx.compose.foundation.shape.CircleShape, color = accent, modifier = Modifier.size(44.dp)) {
+      Box(contentAlignment = androidx.compose.ui.Alignment.Center) { Text(if (active) "✓" else "!", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineSmall) }
      }
-     Surface(modifier = Modifier.fillMaxWidth().height(12.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)) {
-      Box(Modifier.fillMaxSize()) {
-       if (fraction > 0f) Surface(modifier = Modifier.fillMaxHeight().fillMaxWidth(fraction), shape = androidx.compose.foundation.shape.RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary) {}
+     Column(Modifier.weight(1f)) {
+      Text(status, color = accent, style = MaterialTheme.typography.titleLarge)
+      Text(tariff?.takeIf { it.isNotBlank() }?.let { "Тариф «$it»" } ?: profileTitle?.let { SubscriptionMetadata.decode(it) } ?: "Тариф не указан", color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(date?.let { "Действует до $it" } ?: "Срок не указан", style = MaterialTheme.typography.bodySmall)
+     }
+    }
+    HorizontalDivider()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+      Text("Осталось", color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(expiry?.let { "${kotlin.math.ceil((it * 1000 - now).coerceAtLeast(0L) / 86400000.0).toLong()} дн." } ?: "—", style = MaterialTheme.typography.headlineSmall)
+      if (date != null) Text("До $date", style = MaterialTheme.typography.bodySmall)
+     }
+     Column(Modifier.weight(1.35f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+      Text("Использовано", color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text((used?.let { gb(it) } ?: "—") + " / " + (total?.let { if (it == 0L) "Безлимит" else gb(it.toDouble()) } ?: "—"), style = MaterialTheme.typography.titleMedium)
+      if (used != null && total != null && total > 0L) {
+       val fraction = (used / total).coerceIn(0.0, 1.0).toFloat()
+       LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+       Text("${(used / total * 100).toInt()}% лимита · осталось " + gb((total - used).coerceAtLeast(0.0)), style = MaterialTheme.typography.bodySmall)
       }
      }
-     Text("Осталось: " + gb((total - used).coerceAtLeast(0.0)))
     }
-    HorizontalDivider()
-    val announce = SubscriptionMetadata.decode(metadata.optString("announce"))
-    if (announce.isNotBlank()) {
-     val greeting = announce.replace(Regex("(?i)\\s*[,.;—-]?\\s*(?=ваш\\s+тариф)"), "\n").trim()
-     Text(greeting, style = MaterialTheme.typography.bodyMedium)
-    }
+   }
+  }
+  Card(Modifier.fillMaxWidth()) {
+   Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (announce.isNotBlank()) Text(announce, style = MaterialTheme.typography.bodyMedium)
     Text("Интервал обновления: " + SubscriptionMetadata.intervalMillis(metadata) / 3600000L + " ч")
     Text("Профилей: $count")
     if (updated > 0L) Text("Обновлено: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(updated)))
