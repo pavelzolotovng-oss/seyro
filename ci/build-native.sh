@@ -18,3 +18,11 @@ gomobile bind -target android -androidapi 26 -trimpath '-ldflags=-checklinkname=
 mkdir -p "$root/app/libs"
 cp libXray.aar "$root/app/libs/libxray.aar"
 unzip -t "$root/app/libs/libxray.aar"
+
+# Cross-compile the ownership regression test for the x86_64 CI emulator.
+ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
+test -n "$ndk"
+cc="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang"
+test -x "$cc"
+cd "$work/Xray-core"
+GOOS=android GOARCH=amd64 CGO_ENABLED=1 CC="$cc" go test -c -o "$root/tun-ownership.test" ./proxy/tun
