@@ -65,8 +65,16 @@ object XrayEngine {
   validation.getJSONObject("env").remove("xray.tun.fd")
   check(!running()) { "Xray already running" }
   validate(validation.toString())
-  call("runXray", JSONObject().put("xrayJson", root.toString()))
-  check(running()) { "Xray did not start" }
+  try {
+   call("runXray", JSONObject().put("xrayJson", root.toString()))
+   check(running()) { "Xray did not start" }
+  } catch (failure: Throwable) {
+   // The pinned Android native TUN constructor may close its input on
+   // failure. Do not retry or close a potentially recycled descriptor.
+   // Process termination releases all remaining kernel-owned resources.
+   android.os.Process.killProcess(android.os.Process.myPid())
+   throw failure
+  }
  }
  @Synchronized
  fun stop() {
