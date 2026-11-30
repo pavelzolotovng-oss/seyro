@@ -11,6 +11,7 @@ import android.util.Log
 class SeyroVpnService : VpnService() {
     private val tun by lazy { TunController(this) }
     private var protector: SocketProtector? = null
+    private val lifecycle by lazy { CoreLifecycle(XrayEngine::running, XrayEngine::stop, { config -> XrayEngine.startTun(config, tun.descriptor()) }, { stopping }) }
     private var ownsCore = false
     private var routingPort = ""
     private var appliedRouting: Pair<Boolean, Boolean>? = null
@@ -147,10 +148,10 @@ class SeyroVpnService : VpnService() {
                 }
                 addAddress("fd77::2", 64)
                 addRoute("::", 0)
-            }) { fd ->
+            }) { _ ->
                 ownsCore = true
                 Diagnostics.record(this, Diagnostics.Event.TUN_START)
-                XrayEngine.startTun(config, fd)
+                lifecycle.start(config)
             }
             if (!stopping) {
                 state.value = "Ядро запущено"
@@ -165,19 +166,15 @@ class SeyroVpnService : VpnService() {
                     val replacement = org.json.JSONObject(alternate)
                     replacement.put("env", org.json.JSONObject(env.toString()))
                     statsConfig(replacement, statsPort)
-                    XrayEngine.stop()
-                    if (!stopping) {
-                        currentConfig = replacement.toString()
-                        XrayEngine.startTun(currentConfig, tun.descriptor())
+                    currentConfig = replacement.toString()
+                    if (lifecycle.restart(currentConfig)) {
                         if (!stopping) reachable = TunnelProbe.check(this) { stopping }
                     }
                 }
                 if (!reachable && !stopping && intent.getBooleanExtra(RECONNECT, true)) {
                     Diagnostics.record(this, Diagnostics.Event.RECONNECT)
                     // Keep the Android tunnel established during the bounded retry.
-                    if (XrayEngine.running()) XrayEngine.stop()
-                    if (!stopping) {
-                        XrayEngine.startTun(currentConfig, tun.descriptor())
+                    if (lifecycle.restart(currentConfig)) {
                         if (!stopping) reachable = TunnelProbe.check(this) { stopping }
                     }
                 }
@@ -227,10 +224,8 @@ class SeyroVpnService : VpnService() {
             TrafficStats.speed.value = null
             TunnelProbe.latencyMs.value = null
             connectedSince.value = 0L
-            if (XrayEngine.running()) XrayEngine.stop()
-            if (stopping) return
             var config = root.toString()
-            XrayEngine.startTun(config, tun.descriptor())
+            if (!lifecycle.restart(config)) return
             appliedRouting = null
             syncRouting()
             var reachable = TunnelProbe.check(this) { stopping }
@@ -239,10 +234,8 @@ class SeyroVpnService : VpnService() {
                 val replacement = org.json.JSONObject(alternate)
                 replacement.put("env", env)
                 statsConfig(replacement, routingPort)
-                XrayEngine.stop()
-                if (stopping) return
                 config = replacement.toString()
-                XrayEngine.startTun(config, tun.descriptor())
+                if (!lifecycle.restart(config)) return
                 appliedRouting = null
                 syncRouting()
                 reachable = TunnelProbe.check(this) { stopping }
@@ -260,8 +253,7 @@ class SeyroVpnService : VpnService() {
             Diagnostics.detail(this, "Server switch: " + failure.javaClass.simpleName)
             if (!stopping && previous != null) {
                 val restored = runCatching {
-                    if (XrayEngine.running()) XrayEngine.stop()
-                    XrayEngine.startTun(previous, tun.descriptor())
+                    if (!lifecycle.restart(previous)) return@runCatching false
                     appliedRouting = null
                     syncRouting()
                     val reachable = TunnelProbe.check(this) { stopping }
@@ -292,9 +284,7 @@ class SeyroVpnService : VpnService() {
                     var reachable = XrayEngine.running() && TunnelProbe.check(this) { stopping }
                     if (recovery.shouldRetry(reachable, reconnect, stopping, android.os.SystemClock.elapsedRealtime())) {
                         Diagnostics.record(this, Diagnostics.Event.RECONNECT)
-                        if (XrayEngine.running()) XrayEngine.stop()
-                        if (!stopping) {
-                            XrayEngine.startTun(config, tun.descriptor())
+                        if (lifecycle.restart(config)) {
                             appliedRouting = null
                             syncRouting()
                             if (!stopping) reachable = TunnelProbe.check(this) { stopping }
@@ -372,7 +362,7 @@ class SeyroVpnService : VpnService() {
         monitor = null
         if (ownsCore) {
             val stopped = runCatching {
-                if (XrayEngine.running()) XrayEngine.stop()
+                lifecycle.stop()
                 !XrayEngine.running()
             }.getOrDefault(false)
             if (!stopped) {
