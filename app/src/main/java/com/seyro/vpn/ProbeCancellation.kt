@@ -16,8 +16,10 @@ internal class ProbeCancellation {
     fun release(connection: HttpURLConnection) {
         if (active.compareAndSet(connection, null)) connection.disconnect()
     }
-    fun cancel() {
+    fun cancel(disconnect: (() -> Unit) -> Unit = { it() }) {
         cancelled = true
-        active.getAndSet(null)?.let { runCatching { it.disconnect() } }
+        active.getAndSet(null)?.let { connection ->
+            disconnect { runCatching { connection.disconnect() }; Unit }
+        }
     }
 }
