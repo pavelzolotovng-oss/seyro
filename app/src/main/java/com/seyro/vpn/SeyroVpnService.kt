@@ -358,9 +358,15 @@ class SeyroVpnService : VpnService() {
         statsTask = null
         val oldSampler = statsSampler
         statsSampler = null
-        oldTask?.cancel(true)
-        oldSampler?.close()
-        TrafficStats.speed.value = null
+        try {
+            oldTask?.cancel(true)
+        } finally {
+            try {
+                oldSampler?.close()
+            } finally {
+                TrafficStats.speed.value = null
+            }
+        }
     }
 
     private fun stopMonitor() {
@@ -374,10 +380,16 @@ class SeyroVpnService : VpnService() {
     }
 
     private fun stopBackgroundTasks() {
-        stopMonitor()
-        stopStats()
-        connectedSince.value = 0L
-        TunnelProbe.latencyMs.value = null
+        try {
+            stopMonitor()
+        } finally {
+            try {
+                stopStats()
+            } finally {
+                connectedSince.value = 0L
+                TunnelProbe.latencyMs.value = null
+            }
+        }
     }
 
     private val cleanup = CleanupOnce()
