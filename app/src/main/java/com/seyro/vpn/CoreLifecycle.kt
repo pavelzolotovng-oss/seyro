@@ -11,6 +11,7 @@ internal class CoreLifecycle(
         check(!stopping())
         check(!running())
         startNative(config)
+        check(running()) { "Native core did not start" }
     }
 
     fun stop() {
