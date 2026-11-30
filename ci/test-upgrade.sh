@@ -4,7 +4,10 @@ mkdir -p emulator-results
 trap 'adb logcat -d > emulator-results/logcat.txt || true' EXIT
 adb push tun-ownership.test /data/local/tmp/seyro-tun-ownership.test
 adb shell chmod 700 /data/local/tmp/seyro-tun-ownership.test
-adb shell /data/local/tmp/seyro-tun-ownership.test -test.run '^TestBorrowedTunOwnership
+adb shell /data/local/tmp/seyro-tun-ownership.test -test.run TestBorrowedTunOwnership -test.v | tee emulator-results/tun-ownership.txt
+grep -F -- '--- PASS: TestBorrowedTunOwnership' emulator-results/tun-ownership.txt
+adb shell rm /data/local/tmp/seyro-tun-ownership.test
+runner=com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner
 test_class=com.seyro.vpn.updates.UpgradeTest
 # Isolate test fixtures from any preinstalled candidate on the CI emulator.
 for package in com.seyro.vpn.test com.seyro.vpn; do
