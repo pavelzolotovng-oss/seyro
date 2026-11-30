@@ -71,6 +71,7 @@ class SeyroVpnService : VpnService() {
     
     private var monitor: java.util.concurrent.ScheduledFuture<*>? = null
     private val recovery = RecoveryPolicy()
+    private val networkTasks = DeferredNetworkCheck(worker)
     @Volatile private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
 
     companion object {
@@ -326,16 +327,10 @@ class SeyroVpnService : VpnService() {
         monitor = worker.scheduleWithFixedDelay(tick, 30, 30, java.util.concurrent.TimeUnit.SECONDS)
         val manager = getSystemService(android.net.ConnectivityManager::class.java)
         val callback = object : android.net.ConnectivityManager.NetworkCallback() {
-            private val networkCheckPending = java.util.concurrent.atomic.AtomicBoolean(false)
             private fun changed() {
-                if (stopping || networkCallback !== this || !networkCheckPending.compareAndSet(false, true)) return
-                try {
-                    worker.schedule({
-                        networkCheckPending.set(false)
-                        if (!stopping && networkCallback === this) tick.run()
-                    }, 3, java.util.concurrent.TimeUnit.SECONDS)
-                } catch (_: java.util.concurrent.RejectedExecutionException) {
-                    networkCheckPending.set(false)
+                if (stopping || networkCallback !== this) return
+                networkTasks.schedule(this) {
+                    if (!stopping && networkCallback === this) tick.run()
                 }
             }
             override fun onAvailable(network: android.net.Network) = changed()
@@ -345,10 +340,12 @@ class SeyroVpnService : VpnService() {
             .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
         try {
+            networkTasks.activate(callback)
             networkCallback = callback
             manager.registerNetworkCallback(request, callback)
         } catch (_: Exception) {
             networkCallback = null
+            networkTasks.clear()
             Log.w("SeyroVpnService", "Network callback unavailable; periodic monitoring retained")
         }
     }
@@ -373,6 +370,7 @@ class SeyroVpnService : VpnService() {
         monitor = null
         val oldCallback = networkCallback
         networkCallback = null
+        networkTasks.clear()
         oldCallback?.let {
             runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) }
         }
