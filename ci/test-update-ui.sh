@@ -43,6 +43,27 @@ wait "$ui_pid" || true
 adb shell am force-stop com.seyro.vpn
 adb shell am start -W -n com.seyro.vpn/.MainActivity | tee emulator-results/relaunch.txt
 grep -F 'Status: ok' emulator-results/relaunch.txt
-adb shell pidof com.seyro.vpn
+# Wait for a stable main process, not just ActivityManager's launch acknowledgement.
+pid=""
+stable=0
+for attempt in $(seq 1 30); do
+  current="$(adb shell pidof com.seyro.vpn | tr -d '\r' || true)"
+  if [[ "$current" =~ ^[0-9]+$ ]]; then
+    if [ "$current" = "$pid" ]; then stable=$((stable + 1)); else stable=1; fi
+    pid="$current"
+    if [ "$stable" -ge 3 ]; then break; fi
+  else
+    pid=""
+    stable=0
+  fi
+  sleep 1
+done
+if [ "$stable" -lt 3 ]; then
+  echo "ERROR: SEYRO main process did not remain alive after relaunch"
+  adb logcat -d -b crash | tee emulator-results/relaunch-crash.txt
+  adb shell dumpsys activity activities > emulator-results/relaunch-activities.txt
+  exit 1
+fi
+echo "Stable SEYRO process: $pid" | tee -a emulator-results/relaunch.txt
 adb shell am instrument -w -e class com.seyro.vpn.updates.UpgradeTest#verifyUpgrade -e expectedCode "$code" com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/ui-persistence.txt
 grep -F 'OK (1 test)' emulator-results/ui-persistence.txt
