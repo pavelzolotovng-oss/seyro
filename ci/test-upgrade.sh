@@ -16,7 +16,7 @@ adb shell am instrument -w -e class "$test_class#seed" "$runner" | tee emulator-
 grep -F 'OK (1 test)' emulator-results/seed.txt
 adb install -r seyro.apk | tee emulator-results/install.txt
 grep -Fx Success emulator-results/install.txt
-adb shell am instrument -w -e class "$test_class#verifyUpgrade" -e expectedCode "$SEYRO_VERSION_CODE" "$runner" | tee emulator-results/upgrade.txt
+adb shell am instrument -w -e class "$test_class#verifyUpgrade" -e requireEncrypted true -e expectedCode "$SEYRO_VERSION_CODE" "$runner" | tee emulator-results/upgrade.txt
 grep -F 'OK (1 test)' emulator-results/upgrade.txt
 adb shell am instrument -w -e class com.seyro.vpn.GeoRoutingTest "$runner" | tee emulator-results/geo-routing.txt
 grep -F 'OK (2 tests)' emulator-results/geo-routing.txt

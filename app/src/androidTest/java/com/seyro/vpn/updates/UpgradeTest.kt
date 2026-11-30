@@ -22,9 +22,15 @@ class UpgradeTest {
         assertEquals("Тёмная", prefs.getString("theme", null))
         assertFalse(prefs.getBoolean("bypass_ru", true))
         assertEquals(setOf("com.example.test"), prefs.getStringSet("excluded_apps", emptySet()))
-        assertEquals("https://sub.seyro.link/test-fixture", com.seyro.vpn.ServerStore(context).subscriptionUrl())
-        assertTrue(subscription.getString("url", null)!!.startsWith("gcm1:"))
-        assertEquals(1, subscription.getInt("encrypted_schema", 0))
+        val requireEncrypted = InstrumentationRegistry.getArguments().getString("requireEncrypted") == "true"
+        if (requireEncrypted || subscription.getInt("encrypted_schema", 0) == 1) {
+            val store = com.seyro.vpn.ServerStore(context)
+            assertEquals("https://sub.seyro.link/test-fixture", store.subscriptionUrl())
+            assertTrue(subscription.getString("url", null)!!.startsWith("gcm1:"))
+            assertEquals(1, subscription.getInt("encrypted_schema", 0))
+        } else {
+            assertEquals("https://sub.seyro.link/test-fixture", subscription.getString("url", null))
+        }
         val expected = InstrumentationRegistry.getArguments().getString("expectedCode")!!.toLong()
         @Suppress("DEPRECATION")
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
