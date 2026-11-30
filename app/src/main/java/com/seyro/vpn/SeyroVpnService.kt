@@ -44,6 +44,7 @@ class SeyroVpnService : VpnService() {
         root.put("policy", org.json.JSONObject().put("system", org.json.JSONObject().put("statsOutboundUplink", true).put("statsOutboundDownlink", true)))
     }
     private fun startStats(port: String) {
+        stopStats()
         val sampler = TrafficStats.Sampler(port)
         statsSampler = sampler
         statsTask = statsWorker.scheduleWithFixedDelay({
@@ -55,7 +56,7 @@ class SeyroVpnService : VpnService() {
     @Volatile private var stopping = false
     private var monitor: java.util.concurrent.ScheduledFuture<*>? = null
     private val recovery = RecoveryPolicy()
-    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+    @Volatile private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
     private val networkCheckPending = java.util.concurrent.atomic.AtomicBoolean(false)
 
     companion object {
@@ -212,16 +213,7 @@ class SeyroVpnService : VpnService() {
             env.put("xray.location.asset", geo.absolutePath)
             root.put("env", env)
             statsConfig(root, routingPort)
-            monitor?.cancel(false)
-            networkCallback?.let { runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
-            networkCallback = null
-            statsTask?.cancel(true)
-            val previousSampler = statsSampler
-            statsSampler = null
-            previousSampler?.close()
-            TrafficStats.speed.value = null
-            TunnelProbe.latencyMs.value = null
-            connectedSince.value = 0L
+            stopBackgroundTasks()
             var config = root.toString()
             if (!lifecycle.restart(config)) return
             appliedRouting = null
@@ -272,8 +264,8 @@ class SeyroVpnService : VpnService() {
     }
 
     private fun startMonitor(config: String, reconnect: Boolean) {
+        stopMonitor()
         monitoredConfig = config
-        monitor?.cancel(false)
         val tick = Runnable {
             if (!stopping) {
                 try {
@@ -310,7 +302,7 @@ class SeyroVpnService : VpnService() {
         val manager = getSystemService(android.net.ConnectivityManager::class.java)
         val callback = object : android.net.ConnectivityManager.NetworkCallback() {
             private fun changed() {
-                if (stopping || !networkCheckPending.compareAndSet(false, true)) return
+                if (stopping || networkCallback !== this || !networkCheckPending.compareAndSet(false, true)) return
                 try {
                     worker.schedule({
                         networkCheckPending.set(false)
@@ -334,6 +326,33 @@ class SeyroVpnService : VpnService() {
         }
     }
 
+    private fun stopStats() {
+        val oldTask = statsTask
+        statsTask = null
+        val oldSampler = statsSampler
+        statsSampler = null
+        oldTask?.cancel(true)
+        oldSampler?.close()
+        TrafficStats.speed.value = null
+    }
+
+    private fun stopMonitor() {
+        monitor?.cancel(false)
+        monitor = null
+        val oldCallback = networkCallback
+        networkCallback = null
+        oldCallback?.let {
+            runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) }
+        }
+    }
+
+    private fun stopBackgroundTasks() {
+        stopMonitor()
+        stopStats()
+        connectedSince.value = 0L
+        TunnelProbe.latencyMs.value = null
+    }
+
     private val cleanup = CleanupOnce()
 
     private fun shutdown() = cleanup.run { releaseResources() }
@@ -343,20 +362,7 @@ class SeyroVpnService : VpnService() {
         routingPort = ""
         appliedRouting = null
         routingStatus.value = ""
-        statsTask?.cancel(true)
-        statsTask = null
-        val previousSampler = statsSampler
-        statsSampler = null
-        previousSampler?.close()
-        TrafficStats.speed.value = null
-        connectedSince.value = 0L
-        TunnelProbe.latencyMs.value = null
-        networkCallback?.let { callback ->
-            runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(callback) }
-        }
-        networkCallback = null
-        monitor?.cancel(false)
-        monitor = null
+        stopBackgroundTasks()
         if (ownsCore) {
             val stopped = runCatching {
                 lifecycle.stop()
