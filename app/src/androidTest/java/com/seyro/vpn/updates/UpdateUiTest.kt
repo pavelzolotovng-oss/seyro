@@ -67,8 +67,28 @@ class UpdateUiTest {
             device.wait(Until.hasObject(By.pkg("com.android.packageinstaller")), 10000))
         val file = java.io.File(context.cacheDir, "updates/seyro-$expected.apk")
         assertTrue("Verified APK missing", file.isFile)
-        // Host confirms while instrumentation is still alive; package replacement may kill this process.
-        println("SEYRO_INSTALLER_READY")
+        // Use the existing UiAutomation connection; a second shell uiautomator
+        // session can terminate while instrumentation owns accessibility.
+        val packages = listOf("com.google.android.packageinstaller", "com.android.packageinstaller")
+        val labels = listOf("Update", "Install", "Обновить", "Установить")
+        val deadline = android.os.SystemClock.elapsedRealtime() + 30000
+        var confirmation: UiObject2? = null
+        while (confirmation == null && android.os.SystemClock.elapsedRealtime() < deadline) {
+            for (pkg in packages) {
+                for (label in labels) {
+                    confirmation = device.findObject(By.pkg(pkg).text(label).enabled(true))
+                    if (confirmation != null) break
+                }
+                if (confirmation != null) break
+            }
+            if (confirmation == null) android.os.SystemClock.sleep(500)
+        }
+        assertNotNull("System installer confirmation not found", confirmation)
+        val button = requireNotNull(confirmation)
+        val center = button.visibleCenter
+        assertTrue("Invalid confirmation coordinates", center.x > 0 && center.y > 0)
+        // Host taps only coordinates verified by this test, avoiding a second UIAutomation session.
+        println("SEYRO_INSTALLER_READY ${center.x} ${center.y}")
         android.os.SystemClock.sleep(180000)
         fail("Host did not replace the package within the confirmation window")
     }
