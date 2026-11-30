@@ -377,7 +377,7 @@ class MainActivity : ComponentActivity() {
            val delay = serverChecks[link]
            val checked = serverChecks.containsKey(link)
            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (!checked) { if (checkingServers) "Проверка…" else "Не проверен" } else if (delay != null) "● TCP доступен" else "● Нет ответа", style = MaterialTheme.typography.labelSmall, color = if (!checked) MaterialTheme.colorScheme.onSurfaceVariant else if (delay != null) Color(0xFF20B980) else MaterialTheme.colorScheme.error)
+            Text(if (!checked) { if (checkingServers) "Проверка…" else "Не проверен" } else if (delay != null) "● Доступен" else "● Нет ответа", style = MaterialTheme.typography.labelSmall, color = if (!checked) MaterialTheme.colorScheme.onSurfaceVariant else if (delay != null) Color(0xFF20B980) else MaterialTheme.colorScheme.error)
             Text(delay?.let { "$it мс" } ?: "—", style = MaterialTheme.typography.labelMedium)
            }
           }
