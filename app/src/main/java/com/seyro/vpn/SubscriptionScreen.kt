@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun SubscriptionScreen(context: Context) {
- val prefs = remember { context.getSharedPreferences("subscription", Context.MODE_PRIVATE) }
+ val prefs = remember { SubscriptionStorage(context) }
  val store = remember { ServerStore(context) }
  val scope = rememberCoroutineScope()
  var info by remember { mutableStateOf(prefs.getString("subscription_info", null)) }
@@ -121,14 +121,13 @@ fun SubscriptionScreen(context: Context) {
   } else { invalid = true; message = "Введите HTTPS-ссылку подписки SEYRO." }
  }, enabled = url.isNotBlank() && !loading, modifier = Modifier.fillMaxWidth()) { Text("Сохранить") }
  }
- if (saved) Button(modifier = Modifier.fillMaxWidth(), enabled = !loading, onClick = { prefs.getString("url", null)?.let { refresh(it) } }) { Text("Обновить подписку") }
+ if (saved) Button(modifier = Modifier.fillMaxWidth(), enabled = !loading, onClick = { prefs.getString("url", null)?.let { refresh(it) } ?: run { message = "Не удалось прочитать подписку. Проверьте сохранённые данные." } }) { Text("Обновить подписку") }
  
  if (confirmRemove) AlertDialog(onDismissRequest = { confirmRemove = false },
   title = { Text("Удалить подписку?") },
   text = { Text("Сохранённая ссылка будет удалена с этого устройства.") },
   confirmButton = { TextButton(onClick = {
-   store.clear()
-   prefs.edit().remove("subscription_info").remove("profile_title").apply()
+   if (runCatching { store.clear() }.isFailure) { message = "Не удалось удалить подписку"; return@TextButton }
    metadata = org.json.JSONObject()
    info = null
    profileTitle = null

@@ -5,7 +5,7 @@ import org.json.JSONArray
 import java.net.URI
 
 class ServerStore(context: Context) {
-    private val prefs = context.getSharedPreferences("subscription", Context.MODE_PRIVATE)
+    private val prefs = SubscriptionStorage(context)
     fun servers(): List<String> = runCatching {
         val array = JSONArray(prefs.getString("servers", "[]"))
         (0 until array.length()).map { array.getString(it) }
@@ -13,20 +13,22 @@ class ServerStore(context: Context) {
     fun selected(): String? = prefs.getString("selected", null)?.takeIf { it in servers() }
     fun select(link: String) {
         require(link in servers())
-        prefs.edit().putString("selected", link).apply()
+        prefs.write(mapOf("selected" to link))
     }
     fun replace(url: String, links: List<String>, details: SubscriptionClient.Result? = null) {
         require(SubscriptionClient.validUrl(url) && links.isNotEmpty())
         val previous = selected().takeIf { prefs.getString("url", null) == url }
-        prefs.edit().putString("url", url)
-            .putString("servers", JSONArray(links).toString())
-            .putString("selected", previous?.takeIf { it in links } ?: links.first())
-            .putLong("updated_at", System.currentTimeMillis())
-            .putString("subscription_info", details?.info)
-            .putString("profile_title", details?.title)
-            .putString("metadata", details?.let { org.json.JSONObject(it.metadata).toString() }).apply()
+        prefs.write(mapOf(
+            "url" to url,
+            "servers" to JSONArray(links).toString(),
+            "selected" to (previous?.takeIf { it in links } ?: links.first()),
+            "subscription_info" to details?.info,
+            "profile_title" to details?.title,
+            "metadata" to details?.let { org.json.JSONObject(it.metadata).toString() }
+        ), System.currentTimeMillis())
     }
-    fun clear() { prefs.edit().remove("url").remove("servers").remove("selected").remove("updated_at").remove("metadata").remove("subscription_info").remove("profile_title").apply() }
+    fun subscriptionUrl(): String? = prefs.getString("url", null)
+    fun clear() { prefs.clear() }
     companion object {
         fun label(link: String): String = runCatching {
             if (link.trimStart().startsWith("{")) {

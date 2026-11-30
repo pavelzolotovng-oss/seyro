@@ -1,7 +1,7 @@
 package com.seyro.vpn
 
 object SubscriptionMetadata {
-    fun read(prefs: android.content.SharedPreferences): org.json.JSONObject =
+    internal fun read(prefs: SubscriptionStorage): org.json.JSONObject =
         runCatching { org.json.JSONObject(prefs.getString("metadata", "{}") ?: "{}") }.getOrDefault(org.json.JSONObject())
     fun intervalMillis(metadata: org.json.JSONObject): Long =
         (metadata.optString("profile-update-interval").toLongOrNull() ?: 1L).coerceIn(1L, 168L) * 3600000L
