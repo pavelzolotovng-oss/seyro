@@ -54,7 +54,19 @@ object XrayEngine {
   root.put("env", env)
   val inbounds = root.getJSONArray("inbounds")
   check((0 until inbounds.length()).count { inbounds.getJSONObject(it).optString("protocol") == "tun" } == 1)
-  start(root.toString())
+  // Validate the configuration without constructing a second native TUN.
+  val validation = JSONObject(root.toString())
+  val validationInbounds = org.json.JSONArray()
+  for (i in 0 until inbounds.length()) {
+   val inbound = inbounds.getJSONObject(i)
+   if (inbound.optString("protocol") != "tun") validationInbounds.put(inbound)
+  }
+  validation.put("inbounds", validationInbounds)
+  validation.getJSONObject("env").remove("xray.tun.fd")
+  check(!running()) { "Xray already running" }
+  validate(validation.toString())
+  call("runXray", JSONObject().put("xrayJson", root.toString()))
+  check(running()) { "Xray did not start" }
  }
  @Synchronized
  fun stop() {
