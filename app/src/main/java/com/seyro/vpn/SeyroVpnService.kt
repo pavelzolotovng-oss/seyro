@@ -35,7 +35,11 @@ class SeyroVpnService : VpnService() {
             Diagnostics.detail(this, "Hot routing: " + failure.javaClass.simpleName)
         }
     }
-    private val statsWorker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
+    private val statsWorker = java.util.concurrent.ScheduledThreadPoolExecutor(1).apply {
+        removeOnCancelPolicy = true
+        executeExistingDelayedTasksAfterShutdownPolicy = false
+        continueExistingPeriodicTasksAfterShutdownPolicy = false
+    }
     private var statsTask: java.util.concurrent.ScheduledFuture<*>? = null
     @Volatile private var statsSampler: TrafficStats.Sampler? = null
     private fun statsConfig(root: org.json.JSONObject, port: String) {
@@ -52,12 +56,18 @@ class SeyroVpnService : VpnService() {
             if (!stopping && statsSampler === sampler) TrafficStats.speed.value = value
         }, 0, 1, java.util.concurrent.TimeUnit.SECONDS)
     }
-    private val worker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
-    @Volatile private var stopping = false
+    private val worker = java.util.concurrent.ScheduledThreadPoolExecutor(1).apply {
+        removeOnCancelPolicy = true
+        executeExistingDelayedTasksAfterShutdownPolicy = false
+        continueExistingPeriodicTasksAfterShutdownPolicy = false
+    }
+    @Volatile private var stopRequested = false
+    private val stopping: Boolean get() = stopRequested || currentPhase() == VpnPhase.STOPPING
+    private val commandLock = Any()
+    private var destroyed = false
     private var monitor: java.util.concurrent.ScheduledFuture<*>? = null
     private val recovery = RecoveryPolicy()
     @Volatile private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
-    private val networkCheckPending = java.util.concurrent.atomic.AtomicBoolean(false)
 
     companion object {
         val routingStatus = kotlinx.coroutines.flow.MutableStateFlow("")
@@ -102,7 +112,8 @@ class SeyroVpnService : VpnService() {
             .build()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = synchronized(commandLock) {
+        if (destroyed) return START_NOT_STICKY
         if (intent?.action == SWITCH) {
             if (!stopping && transition(VpnPhase.SWITCHING)) {
                 worker.execute { switchServer(intent) }
@@ -311,6 +322,7 @@ class SeyroVpnService : VpnService() {
         monitor = worker.scheduleWithFixedDelay(tick, 30, 30, java.util.concurrent.TimeUnit.SECONDS)
         val manager = getSystemService(android.net.ConnectivityManager::class.java)
         val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            private val networkCheckPending = java.util.concurrent.atomic.AtomicBoolean(false)
             private fun changed() {
                 if (stopping || networkCallback !== this || !networkCheckPending.compareAndSet(false, true)) return
                 try {
@@ -329,9 +341,10 @@ class SeyroVpnService : VpnService() {
             .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
         try {
-            manager.registerNetworkCallback(request, callback)
             networkCallback = callback
+            manager.registerNetworkCallback(request, callback)
         } catch (_: Exception) {
+            networkCallback = null
             Log.w("SeyroVpnService", "Network callback unavailable; periodic monitoring retained")
         }
     }
@@ -393,18 +406,17 @@ class SeyroVpnService : VpnService() {
 
     private fun finishWithError() {
         val reportError = !stopping
-        stopping = true
+        stopRequested = true
         shutdown()
         if (reportError) transition(VpnPhase.ERROR)
         stopSelf()
     }
 
-    private fun requestStop() {
-        if (stopping || !transition(VpnPhase.STOPPING)) return
-        stopping = true
+    private fun requestStop() = synchronized(commandLock) {
+        if (destroyed || stopping || !transition(VpnPhase.STOPPING)) return@synchronized
+        stopRequested = true
         worker.execute {
             shutdown()
-            transition(VpnPhase.DISCONNECTED)
             Diagnostics.record(this, Diagnostics.Event.VPN_STOP)
             stopSelf()
         }
@@ -413,16 +425,19 @@ class SeyroVpnService : VpnService() {
     override fun onRevoke() { requestStop() }
 
     override fun onDestroy() {
-        stopping = true
+        synchronized(commandLock) {
+        destroyed = true
+        stopRequested = true
+        if (currentPhase() != VpnPhase.ERROR) transition(VpnPhase.STOPPING)
         worker.execute {
-            shutdown()
+            try { shutdown() } finally { statsWorker.shutdownNow() }
             if (currentPhase() != VpnPhase.ERROR) {
                 transition(VpnPhase.STOPPING)
                 transition(VpnPhase.DISCONNECTED)
             }
         }
         worker.shutdown()
-        statsWorker.shutdownNow()
+        }
         super.onDestroy()
     }
 }
