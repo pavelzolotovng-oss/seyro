@@ -102,7 +102,7 @@ class SeyroVpnService : VpnService() {
             requestStop()
             return START_NOT_STICKY
         }
-        if (state.value in listOf("Подключение…", "Ядро запущено", "Подключено", "VPN: нет ответа") || stopping) return START_NOT_STICKY
+        if (state.value in listOf("Подключение…", "Ядро запущено", "Подключено", "VPN: нет ответа") || state.value == "Переключение сервера…" || stopping) return START_NOT_STICKY
         startForeground(ID, notification("Подключение…"))
         state.value = "Подключение…"
         Diagnostics.record(this, Diagnostics.Event.VPN_START)
@@ -193,9 +193,7 @@ class SeyroVpnService : VpnService() {
         } catch (failure: Throwable) {
             Diagnostics.record(this, Diagnostics.Event.VPN_FAIL)
             Log.e("SeyroVpnService", "VPN startup failed: " + failure.javaClass.simpleName)
-            shutdown()
-            if (!stopping) state.value = "Ошибка запуска VPN"
-            stopSelf()
+            finishWithError()
         }
         }
         return START_NOT_STICKY
@@ -269,9 +267,7 @@ class SeyroVpnService : VpnService() {
                 }.getOrDefault(false)
                 if (restored) return
             }
-            shutdown()
-            if (!stopping) state.value = "Ошибка запуска VPN"
-            stopSelf()
+            finishWithError()
         }
     }
 
@@ -305,10 +301,7 @@ class SeyroVpnService : VpnService() {
                     // Do not reuse a potentially invalid descriptor after a native failure.
                     if (!stopping) {
                         Diagnostics.record(this, Diagnostics.Event.VPN_FAIL)
-                        stopping = true
-                        shutdown()
-                        state.value = "Ошибка запуска VPN"
-                        stopSelf()
+                        finishWithError()
                     }
                 }
             }
@@ -341,7 +334,11 @@ class SeyroVpnService : VpnService() {
         }
     }
 
-    private fun shutdown() {
+    private val cleanup = CleanupOnce()
+
+    private fun shutdown() = cleanup.run { releaseResources() }
+
+    private fun releaseResources() {
         routingPrefs.unregisterOnSharedPreferenceChangeListener(routingListener)
         routingPort = ""
         appliedRouting = null
@@ -376,6 +373,14 @@ class SeyroVpnService : VpnService() {
         protector = null
         runCatching { tun.close() }
         stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    private fun finishWithError() {
+        val reportError = !stopping
+        stopping = true
+        shutdown()
+        if (reportError) state.value = "Ошибка запуска VPN"
+        stopSelf()
     }
 
     private fun requestStop() {
