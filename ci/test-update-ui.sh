@@ -40,6 +40,19 @@ for attempt in $(seq 1 60); do
 done
 test "$installed" = "$code"
 wait "$ui_pid" || true
+# The version can become visible before PackageInstaller finishes its UI transition.
+# Dismiss the completed installer and wait for its activity to lose focus.
+adb shell input keyevent KEYCODE_HOME
+installer_gone=0
+for attempt in $(seq 1 30); do
+  focus="$(adb shell dumpsys window | grep -m1 mCurrentFocus || true)"
+  if [[ -n "$focus" && "$focus" != *packageinstaller* && "$focus" != *permissioncontroller* && "$focus" != *null* ]]; then
+    installer_gone=1
+    break
+  fi
+  sleep 1
+done
+test "$installer_gone" = 1
 adb shell am force-stop com.seyro.vpn
 adb shell am start -W -n com.seyro.vpn/.MainActivity | tee emulator-results/relaunch.txt
 grep -F 'Status: ok' emulator-results/relaunch.txt
