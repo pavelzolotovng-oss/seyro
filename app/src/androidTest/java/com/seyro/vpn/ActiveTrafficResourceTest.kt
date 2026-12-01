@@ -25,6 +25,7 @@ class ActiveTrafficResourceTest {
   assertNull(VpnService.prepare(context))
   val config = """{"log":{"loglevel":"warning"},"inbounds":[{"tag":"tun","protocol":"tun","settings":{"name":"seyro","MTU":1500}}],"outbounds":[{"tag":"proxy","protocol":"freedom"},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[]}}"""
   val samples = mutableListOf<Int>()
+  val baseline = ResourceSnapshots.sockets()
   try {
    context.startForegroundService(Intent(context,SeyroVpnService::class.java).setAction(SeyroVpnService.START)
     .putExtra(SeyroVpnService.CONFIG,config).putExtra(SeyroVpnService.MTU,1500).putExtra(SeyroVpnService.RECONNECT,false))
@@ -40,12 +41,48 @@ class ActiveTrafficResourceTest {
   } finally {
    context.startService(Intent(context,SeyroVpnService::class.java).setAction(SeyroVpnService.STOP))
    await { SeyroVpnService.state.value == "Не подключено" && !XrayEngine.running() }
+   SystemClock.sleep(1000)
+   ResourceSnapshots.report(component,0,"initial",baseline)
+   val stopped = ResourceSnapshots.sockets()
+   ResourceSnapshots.report(component,0,"core_stopped",stopped)
+   ResourceSnapshots.details(component,0,"core_stopped",stopped)
   }
   ResourceSnapshots.verify(samples)
  }
  @Test fun fiftyHttps() = exercise("HTTPS") { assertTrue(TunnelProbe.check(context)) }
  @Test fun fiftyDns() = exercise("DNS_TRAFFIC") { network ->
-  assertTrue(network.getAllByName("connectivitycheck.gstatic.com").isNotEmpty())
+  // Send a real DNS wire query rather than using Android's resolver cache.
+  val id = java.security.SecureRandom().nextInt(65536)
+  val query = java.io.ByteArrayOutputStream()
+  val out = java.io.DataOutputStream(query)
+  out.writeShort(id)
+  out.writeShort(0x0100)
+  out.writeShort(1)
+  repeat(3) { out.writeShort(0) }
+  "connectivitycheck.gstatic.com".split('.').forEach {
+   out.writeByte(it.length)
+   out.writeBytes(it)
+  }
+  out.writeByte(0)
+  out.writeShort(1)
+  out.writeShort(1)
+  java.net.DatagramSocket(null).use { socket ->
+   network.bindSocket(socket)
+   socket.connect(java.net.InetAddress.getByName("1.1.1.1"),53)
+   socket.soTimeout = 4000
+   val bytes = query.toByteArray()
+   socket.send(java.net.DatagramPacket(bytes,bytes.size))
+   val response = java.net.DatagramPacket(ByteArray(4096),4096)
+   socket.receive(response)
+   assertTrue(response.length >= 12)
+   val input = java.io.DataInputStream(java.io.ByteArrayInputStream(response.data,0,response.length))
+   assertEquals(id,input.readUnsignedShort())
+   val flags = input.readUnsignedShort()
+   assertTrue(flags and 0x8000 != 0)
+   assertEquals(0,flags and 0x000f)
+   assertEquals(1,input.readUnsignedShort())
+   assertTrue(input.readUnsignedShort() > 0)
+  }
  }
  @Test fun fiftyTcp() = exercise("TCP_TRAFFIC") { network ->
   val address = network.getAllByName("connectivitycheck.gstatic.com").first()
