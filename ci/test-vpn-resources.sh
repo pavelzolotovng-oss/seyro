@@ -9,6 +9,9 @@ adb shell appops set com.seyro.vpn ACTIVATE_VPN allow
 adb shell am start -W -n com.seyro.vpn/.MainActivity
 adb shell am instrument -w -e class com.seyro.vpn.UnixSocketCleanupTest com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/unix-socket-test.txt
 grep -F 'OK (3 tests)' emulator-results/unix-socket-test.txt
+routing_status=0
+adb shell am instrument -w -e class com.seyro.vpn.HotRoutingResourceTest com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/hot-routing-resource-test.txt || routing_status=1
+grep -F 'OK (1 test)' emulator-results/hot-routing-resource-test.txt || routing_status=1
 native_status=0
 adb shell am instrument -w -e class com.seyro.vpn.NativeResourceTest com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/native-resource-test.txt || native_status=1
 grep -F 'OK (1 test)' emulator-results/native-resource-test.txt || native_status=1
@@ -18,3 +21,5 @@ grep -F 'OK (1 test)' emulator-results/resource-test.txt
 test "$(grep -c 'SEYRO_RESOURCE,' emulator-results/resource-test.txt)" -eq 50
 
 test "$native_status" -eq 0
+
+test "$routing_status" -eq 0
