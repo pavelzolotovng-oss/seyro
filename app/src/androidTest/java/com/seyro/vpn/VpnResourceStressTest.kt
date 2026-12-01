@@ -14,21 +14,22 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class VpnResourceStressTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private data class Sample(val fd: Int, val tun: Int, val threads: Int, val javaKb: Long, val nativeKb: Long)
+    private data class Sample(val fd: Int, val tun: Int, val threads: Int, val javaKb: Long, val nativeKb: Long, val nativePssKb: Int, val totalPssKb: Int)
     private fun sample(): Sample {
         val files = checkNotNull(File("/proc/self/fd").listFiles())
         val tun = files.count {
             runCatching { android.system.Os.readlink(it.path).substringAfterLast('/') == "tun" }.getOrDefault(false)
         }
         val runtime = Runtime.getRuntime()
+        val memory = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }
         return Sample(files.size, tun, checkNotNull(File("/proc/self/task").list()).size,
-            (runtime.totalMemory() - runtime.freeMemory()) / 1024, Debug.getNativeHeapAllocatedSize() / 1024)
+            (runtime.totalMemory() - runtime.freeMemory()) / 1024, Debug.getNativeHeapAllocatedSize() / 1024, memory.nativePss, memory.totalPss)
     }
     private fun await(label: String, condition: () -> Boolean) {
         val deadline = SystemClock.elapsedRealtime() + 45000
         while (SystemClock.elapsedRealtime() < deadline) {
             if (condition()) return
-            SystemClock.sleep(200)
+            SystemClock.sleep(20)
         }
         fail("Timeout: " + label + "; phase=" + SeyroVpnService.state.value)
     }
@@ -53,10 +54,11 @@ class VpnResourceStressTest {
         try {
             repeat(50) { index ->
                 command(SeyroVpnService.START)
-                await("START " + index) { settled() && XrayEngine.running() }
+                await("START " + index) { SeyroVpnService.state.value == "Подключено" && XrayEngine.running() }
                 val started = sample()
                 assertTrue("TUN descriptor missing", started.tun > 0)
                 command(SeyroVpnService.SWITCH, 1400)
+                await("SWITCH accepted " + index) { SeyroVpnService.state.value == "Переключение сервера…" }
                 await("SWITCH " + index) { SeyroVpnService.state.value == "Подключено" && XrayEngine.running() }
                 command(SeyroVpnService.STOP)
                 await("STOP " + index) { SeyroVpnService.state.value == "Не подключено" && !XrayEngine.running() }
@@ -70,6 +72,7 @@ class VpnResourceStressTest {
             assertTrue("FD growth", tail.maxOf { it.fd } <= warm.maxOf { it.fd } + 8)
             assertTrue("Thread growth", tail.maxOf { it.threads } <= warm.maxOf { it.threads } + 8)
             assertTrue("Java heap growth", tail.maxOf { it.javaKb } <= warm.maxOf { it.javaKb } + 8192)
+            assertTrue("Total PSS growth", tail.maxOf { it.totalPssKb } <= warm.maxOf { it.totalPssKb } + 32768)
             assertTrue("Native allocator growth", tail.maxOf { it.nativeKb } <= warm.maxOf { it.nativeKb } + 16384)
         } finally {
             if (SeyroVpnService.state.value != "Не подключено") command(SeyroVpnService.STOP)
