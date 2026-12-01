@@ -108,6 +108,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Android emulator upgrade integration
+        id: upgrade_integration
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -115,7 +116,18 @@ jobs:
           target: google_apis
           disable-animations: true
           force-avd-creation: true
-          script: bash ci/test-upgrade.sh && bash ci/test-update-ui.sh && bash ci/test-vpn-resources.sh
+          script: bash ci/test-upgrade.sh && bash ci/test-update-ui.sh
+      - name: Android emulator resource integration
+        if: ${{ !cancelled() && steps.upgrade_integration.outcome != 'skipped' && steps.upgrade_integration.outcome != '' }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          avd-name: seyro-resource-ci
+          disable-animations: true
+          force-avd-creation: true
+          script: bash ci/test-vpn-resources.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
