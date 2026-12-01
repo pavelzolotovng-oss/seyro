@@ -31,7 +31,7 @@ class VpnResourceStressTest {
             if (condition()) return
             SystemClock.sleep(20)
         }
-        fail("Timeout: " + label + "; phase=" + SeyroVpnService.state.value)
+        fail("Timeout: " + label + "; phase=" + SeyroVpnService.state.value + "; resources=" + sample())
     }
     private fun config(mtu: Int): String = """{"log":{"loglevel":"warning"},"inbounds":[{"tag":"tun","protocol":"tun","settings":{"name":"seyro","MTU":$mtu}}],"outbounds":[{"tag":"proxy","protocol":"freedom"},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[]}}"""
     private fun command(action: String, mtu: Int = 1500) {
@@ -57,9 +57,11 @@ class VpnResourceStressTest {
                 await("START " + index) { SeyroVpnService.state.value == "Подключено" && XrayEngine.running() }
                 val started = sample()
                 assertTrue("TUN descriptor missing", started.tun > 0)
+                android.util.Log.i("SeyroResourceTest", "START " + index + ": " + started)
                 command(SeyroVpnService.SWITCH, 1400)
                 await("SWITCH accepted " + index) { SeyroVpnService.state.value == "Переключение сервера…" }
                 await("SWITCH " + index) { SeyroVpnService.state.value == "Подключено" && XrayEngine.running() }
+                android.util.Log.i("SeyroResourceTest", "SWITCH " + index + ": " + sample())
                 command(SeyroVpnService.STOP)
                 await("STOP " + index) { SeyroVpnService.state.value == "Не подключено" && !XrayEngine.running() }
                 val stopped = idle()
