@@ -65,7 +65,9 @@ class VpnResourceStressTest {
                 val stopped = idle()
                 assertEquals("TUN leak at cycle " + index, 0, stopped.tun)
                 samples.add(stopped)
-                println("SEYRO_RESOURCE," + (index + 1) + "," + started + "," + stopped)
+                InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                    putString("stream", "\nSEYRO_RESOURCE," + (index + 1) + "," + started + "," + stopped + "\n")
+                })
             }
             val warm = samples.subList(4, 10)
             val tail = samples.takeLast(5)
