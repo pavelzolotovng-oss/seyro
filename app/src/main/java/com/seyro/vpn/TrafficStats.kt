@@ -23,7 +23,8 @@ object TrafficStats {
   .setFullMethodName("xray.app.stats.command.StatsService/QueryStats")
   .setRequestMarshaller(codec).setResponseMarshaller(codec).build()
  class Sampler(port: String) : AutoCloseable {
-  private val channel = LocalGrpc.channel(port)
+  private val transport = LocalGrpc.OwnedChannel(port)
+  private val channel = transport.channel
   private var previous: Pair<Long, Long>? = null
   private var time = 0L
   fun sample(): Speed? {
@@ -61,9 +62,6 @@ object TrafficStats {
    if (old == null || elapsed <= 0 || down < old.first || up < old.second) return null
    return Speed((down - old.first) * 0.008 / elapsed, (up - old.second) * 0.008 / elapsed)
   }
-  override fun close() {
-   channel.shutdownNow()
-   check(channel.awaitTermination(3, TimeUnit.SECONDS)) { "Statistics gRPC channel did not terminate" }
-  }
+  override fun close() = transport.close()
  }
 }
