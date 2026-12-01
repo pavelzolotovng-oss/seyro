@@ -115,7 +115,7 @@ jobs:
           target: google_apis
           disable-animations: true
           force-avd-creation: true
-          script: bash ci/test-upgrade.sh && bash ci/test-update-ui.sh
+          script: bash ci/test-upgrade.sh && bash ci/test-update-ui.sh && bash ci/test-vpn-resources.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
