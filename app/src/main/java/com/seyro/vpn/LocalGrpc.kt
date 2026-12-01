@@ -27,7 +27,12 @@ internal object LocalGrpc {
         override fun connect(endpoint: SocketAddress?) = connect(endpoint, 0)
         override fun connect(endpoint: SocketAddress?, timeout: Int) {
             check(!closed)
-            local.connect(LocalSocketAddress(path, LocalSocketAddress.Namespace.FILESYSTEM))
+            try {
+                local.connect(LocalSocketAddress(path, LocalSocketAddress.Namespace.FILESYSTEM))
+            } catch (failure: Throwable) {
+                runCatching { close() }
+                throw failure
+            }
         }
         override fun getInputStream() = local.inputStream
         override fun getOutputStream() = local.outputStream
@@ -41,6 +46,6 @@ internal object LocalGrpc {
         override fun getLocalSocketAddress(): SocketAddress = java.net.InetSocketAddress.createUnresolved("localhost", 0)
         override fun shutdownInput() { local.shutdownInput() }
         override fun shutdownOutput() { local.shutdownOutput() }
-        override fun close() { closed = true; local.close() }
+        @Synchronized override fun close() { if (!closed) { closed = true; try { local.close() } finally { super.close() } } }
     }
 }
