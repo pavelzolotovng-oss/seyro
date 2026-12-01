@@ -1,0 +1,78 @@
+package com.seyro.vpn
+
+import android.content.Intent
+import android.net.VpnService
+import android.os.Debug
+import android.os.SystemClock
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+class VpnResourceStressTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private data class Sample(val fd: Int, val tun: Int, val threads: Int, val javaKb: Long, val nativeKb: Long)
+    private fun sample(): Sample {
+        val files = checkNotNull(File("/proc/self/fd").listFiles())
+        val tun = files.count {
+            runCatching { android.system.Os.readlink(it.path).substringAfterLast('/') == "tun" }.getOrDefault(false)
+        }
+        val runtime = Runtime.getRuntime()
+        return Sample(files.size, tun, checkNotNull(File("/proc/self/task").list()).size,
+            (runtime.totalMemory() - runtime.freeMemory()) / 1024, Debug.getNativeHeapAllocatedSize() / 1024)
+    }
+    private fun await(label: String, condition: () -> Boolean) {
+        val deadline = SystemClock.elapsedRealtime() + 45000
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (condition()) return
+            SystemClock.sleep(200)
+        }
+        fail("Timeout: " + label + "; phase=" + SeyroVpnService.state.value)
+    }
+    private fun config(mtu: Int): String = """{"log":{"loglevel":"warning"},"inbounds":[{"tag":"tun","protocol":"tun","settings":{"name":"seyro","MTU":$mtu}}],"outbounds":[{"tag":"proxy","protocol":"freedom"},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[]}}"""
+    private fun command(action: String, mtu: Int = 1500) {
+        val intent = Intent(context, SeyroVpnService::class.java).setAction(action)
+            .putExtra(SeyroVpnService.CONFIG, config(mtu))
+            .putExtra(SeyroVpnService.MTU, 1500)
+            .putExtra(SeyroVpnService.RECONNECT, false)
+        if (action == SeyroVpnService.START) context.startForegroundService(intent)
+        else context.startService(intent)
+    }
+    private fun settled() = SeyroVpnService.state.value in listOf("Подключено", "VPN: нет ответа")
+    private fun idle(): Sample {
+        Runtime.getRuntime().gc()
+        SystemClock.sleep(1000)
+        return sample()
+    }
+    @Test fun fiftyLifecycleCycles() {
+        assertNull("VPN permission must be granted by emulator setup", VpnService.prepare(context))
+        val samples = mutableListOf<Sample>()
+        try {
+            repeat(50) { index ->
+                command(SeyroVpnService.START)
+                await("START " + index) { settled() && XrayEngine.running() }
+                val started = sample()
+                assertTrue("TUN descriptor missing", started.tun > 0)
+                command(SeyroVpnService.SWITCH, 1400)
+                await("SWITCH " + index) { SeyroVpnService.state.value == "Подключено" && XrayEngine.running() }
+                command(SeyroVpnService.STOP)
+                await("STOP " + index) { SeyroVpnService.state.value == "Не подключено" && !XrayEngine.running() }
+                val stopped = idle()
+                assertEquals("TUN leak at cycle " + index, 0, stopped.tun)
+                samples.add(stopped)
+                println("SEYRO_RESOURCE," + (index + 1) + "," + started + "," + stopped)
+            }
+            val warm = samples.subList(4, 10)
+            val tail = samples.takeLast(5)
+            assertTrue("FD growth", tail.maxOf { it.fd } <= warm.maxOf { it.fd } + 8)
+            assertTrue("Thread growth", tail.maxOf { it.threads } <= warm.maxOf { it.threads } + 8)
+            assertTrue("Java heap growth", tail.maxOf { it.javaKb } <= warm.maxOf { it.javaKb } + 8192)
+            assertTrue("Native allocator growth", tail.maxOf { it.nativeKb } <= warm.maxOf { it.nativeKb } + 16384)
+        } finally {
+            if (SeyroVpnService.state.value != "Не подключено") command(SeyroVpnService.STOP)
+        }
+    }
+}
