@@ -33,6 +33,8 @@ object TunnelProbe {
                 connection.readTimeout = 4000
                 connection.instanceFollowRedirects = false
                 connection.useCaches = false
+                // A probe never reuses a connection across VPN generations.
+                connection.setRequestProperty("Connection", "close")
                 val code = connection.responseCode
                 Diagnostics.detail(context, "HTTPS: HTTP $code")
                 if (code == 204 && !stopped()) latencyMs.value = android.os.SystemClock.elapsedRealtime() - started
