@@ -431,9 +431,13 @@ class SeyroVpnService : VpnService() {
         stopRequested = true
         cancelProbe()
         worker.execute {
-            shutdown()
-            Diagnostics.record(this, Diagnostics.Event.VPN_STOP)
-            stopSelf()
+            try {
+                shutdown()
+                Diagnostics.record(this, Diagnostics.Event.VPN_STOP)
+                Log.i("SeyroVpnService", "STOP resources released")
+            } finally {
+                stopSelf()
+            }
         }
     }
 
@@ -447,14 +451,21 @@ class SeyroVpnService : VpnService() {
         cancelProbe()
         if (currentPhase() != VpnPhase.ERROR) transition(VpnPhase.STOPPING)
         worker.execute {
-            try { shutdown() } finally { statsWorker.shutdownNow() }
-            if (currentPhase() != VpnPhase.ERROR) {
-                transition(VpnPhase.STOPPING)
-                transition(VpnPhase.DISCONNECTED)
+            try {
+                shutdown()
+                statsWorker.shutdownNow()
+                if (currentPhase() != VpnPhase.ERROR) {
+                    transition(VpnPhase.STOPPING)
+                    transition(VpnPhase.DISCONNECTED)
+                }
+                Log.i("SeyroVpnService", "onDestroy cleanup completed")
+            } finally {
+                statsWorker.shutdownNow()
+                worker.shutdown()
             }
         }
-        worker.shutdown()
         }) return
+        Log.i("SeyroVpnService", "onDestroy callback received")
         super.onDestroy()
     }
 }
