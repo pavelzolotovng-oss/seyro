@@ -12,6 +12,15 @@ grep -F 'OK (3 tests)' emulator-results/unix-socket-test.txt
 routing_status=0
 adb shell am instrument -w -e class com.seyro.vpn.HotRoutingResourceTest com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/hot-routing-resource-test.txt || routing_status=1
 grep -F 'OK (1 test)' emulator-results/hot-routing-resource-test.txt || routing_status=1
+component_status=0
+for spec in 'TrafficStatsResourceTest:STATS' 'NativeControllerResourceTest#fiftyDnsCycles:DNS' 'NativeControllerResourceTest#fiftyDialerOwnerCycles:DIALER' 'TunNativeResourceTest:TUN'; do
+  class="${spec%:*}"
+  component="${spec#*:}"
+  report="emulator-results/component-$component.txt"
+  adb shell am instrument -w -e class "com.seyro.vpn.$class" com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee "$report" || component_status=1
+  grep -F 'OK (1 test)' "$report" || component_status=1
+  test "$(grep -c "SEYRO_COMPONENT,$component,[0-9]*,stop," "$report" || true)" -eq 50 || component_status=1
+done
 native_status=0
 adb shell am instrument -w -e class com.seyro.vpn.NativeResourceTest com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/native-resource-test.txt || native_status=1
 grep -F 'OK (1 test)' emulator-results/native-resource-test.txt || native_status=1
@@ -23,3 +32,5 @@ test "$(grep -c 'SEYRO_RESOURCE,' emulator-results/resource-test.txt)" -eq 50
 test "$native_status" -eq 0
 
 test "$routing_status" -eq 0
+
+test "$component_status" -eq 0
