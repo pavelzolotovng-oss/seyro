@@ -50,9 +50,10 @@ object HotRouting {
   .setFullMethodName("xray.app.router.command.RoutingService/AddRule")
   .setRequestMarshaller(codec).setResponseMarshaller(codec).build()
  fun apply(port: String, ru: Boolean, lan: Boolean) {
-  val channel = LocalGrpc.channel(port)
+  val transport = LocalGrpc.OwnedChannel(port)
+  val channel = transport.channel
   try {
    ClientCalls.blockingUnaryCall(channel, method, CallOptions.DEFAULT.withDeadlineAfter(8, TimeUnit.SECONDS), request(ru, lan))
-  } finally { channel.shutdownNow() }
+  } finally { transport.close() }
  }
 }
