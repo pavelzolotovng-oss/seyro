@@ -29,12 +29,12 @@ internal object LocalGrpc {
         }
     }
 
-    internal class UnixFactory(private val path: String) : SocketFactory(), AutoCloseable {
+    internal class UnixFactory(private val path: String, private val namespace: LocalSocketAddress.Namespace = LocalSocketAddress.Namespace.FILESYSTEM) : SocketFactory(), AutoCloseable {
         private val sockets = mutableSetOf<UnixSocket>()
         private var closed = false
         @Synchronized override fun createSocket(): Socket {
             if (closed) throw java.net.SocketException("Unix socket factory closed")
-            return UnixSocket(path) { socket -> synchronized(this) { sockets.remove(socket) } }
+            return UnixSocket(path, namespace) { socket -> synchronized(this) { sockets.remove(socket) } }
                 .also { sockets.add(it) }
         }
         override fun close() {
@@ -56,14 +56,14 @@ internal object LocalGrpc {
         override fun createSocket(host: InetAddress, port: Int, local: InetAddress, localPort: Int): Socket = createSocket(host, port)
     }
 
-    private class UnixSocket(private val path: String, private val onClosed: (UnixSocket) -> Unit) : Socket() {
+    private class UnixSocket(private val path: String, private val namespace: LocalSocketAddress.Namespace, private val onClosed: (UnixSocket) -> Unit) : Socket() {
         private val local = LocalSocket()
         @Volatile private var closed = false
         override fun connect(endpoint: SocketAddress?) = connect(endpoint, 0)
         @Synchronized override fun connect(endpoint: SocketAddress?, timeout: Int) {
-            check(!closed)
+            if (closed) throw java.net.SocketException("Unix socket closed")
             try {
-                local.connect(LocalSocketAddress(path, LocalSocketAddress.Namespace.FILESYSTEM))
+                local.connect(LocalSocketAddress(path, namespace))
             } catch (failure: Throwable) {
                 runCatching { close() }
                 throw failure
