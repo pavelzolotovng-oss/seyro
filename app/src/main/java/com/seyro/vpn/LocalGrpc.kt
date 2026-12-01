@@ -46,6 +46,10 @@ internal object LocalGrpc {
         override fun getLocalSocketAddress(): SocketAddress = java.net.InetSocketAddress.createUnresolved("localhost", 0)
         override fun shutdownInput() { local.shutdownInput() }
         override fun shutdownOutput() { local.shutdownOutput() }
-        @Synchronized override fun close() { if (!closed) { closed = true; try { local.close() } finally { super.close() } } }
+        @Synchronized override fun close() { if (!closed) { closed = true; try {
+            runCatching { local.shutdownInput() }
+            runCatching { local.shutdownOutput() }
+            local.close()
+        } finally { super.close() } } }
     }
 }
