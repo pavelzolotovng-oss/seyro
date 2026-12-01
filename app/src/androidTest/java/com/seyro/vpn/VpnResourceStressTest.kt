@@ -49,6 +49,11 @@ class VpnResourceStressTest {
             val target = runCatching { android.system.Os.readlink(it.path) }.getOrDefault("closed")
             android.util.Log.i("SeyroResourceTest", "$label FD ${it.name}: $target")
         }
+        if (label == "STOP 0" || label == "STOP 49" || label.startsWith("TIMEOUT")) {
+            Thread.getAllStackTraces().forEach { (thread, trace) ->
+                android.util.Log.i("SeyroResourceTest", "$label JAVA THREAD ${thread.name}: ${trace.take(16).joinToString(" <- ")}")
+            }
+        }
         File("/proc/self/task").listFiles()?.forEach {
             val name = runCatching { File(it, "comm").readText().trim() }.getOrDefault("closed")
             android.util.Log.i("SeyroResourceTest", "$label THREAD ${it.name}: $name")
