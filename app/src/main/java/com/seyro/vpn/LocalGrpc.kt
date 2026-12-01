@@ -13,19 +13,54 @@ internal object LocalGrpc {
     fun channel(path: String) = OkHttpChannelBuilder.forAddress("localhost", 1)
         .socketFactory(UnixFactory(path)).usePlaintext().build()
 
-    private class UnixFactory(private val path: String) : SocketFactory() {
-        override fun createSocket(): Socket = UnixSocket(path)
+    class OwnedChannel(path: String) : AutoCloseable {
+        private val factory = UnixFactory(path)
+        val channel = OkHttpChannelBuilder.forAddress("localhost", 1)
+            .socketFactory(factory).usePlaintext().build()
+        override fun close() {
+            try {
+                factory.close()
+            } finally {
+                channel.shutdownNow()
+            }
+            check(channel.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS)) {
+                "Statistics gRPC channel did not terminate"
+            }
+        }
+    }
+
+    internal class UnixFactory(private val path: String) : SocketFactory(), AutoCloseable {
+        private val sockets = mutableSetOf<UnixSocket>()
+        private var closed = false
+        @Synchronized override fun createSocket(): Socket {
+            if (closed) throw java.net.SocketException("Unix socket factory closed")
+            return UnixSocket(path) { socket -> synchronized(this) { sockets.remove(socket) } }
+                .also { sockets.add(it) }
+        }
+        override fun close() {
+            val snapshot = synchronized(this) {
+                closed = true
+                sockets.toList()
+            }
+            var failure: Throwable? = null
+            snapshot.forEach { socket ->
+                try { socket.close() } catch (e: Throwable) {
+                    if (failure == null) failure = e else failure?.addSuppressed(e)
+                }
+            }
+            failure?.let { throw it }
+        }
         override fun createSocket(host: String, port: Int): Socket = createSocket().apply { connect(java.net.InetSocketAddress(host, port)) }
         override fun createSocket(host: String, port: Int, local: InetAddress, localPort: Int): Socket = createSocket(host, port)
         override fun createSocket(host: InetAddress, port: Int): Socket = createSocket(host.hostAddress ?: "localhost", port)
         override fun createSocket(host: InetAddress, port: Int, local: InetAddress, localPort: Int): Socket = createSocket(host, port)
     }
 
-    private class UnixSocket(private val path: String) : Socket() {
+    private class UnixSocket(private val path: String, private val onClosed: (UnixSocket) -> Unit) : Socket() {
         private val local = LocalSocket()
         @Volatile private var closed = false
         override fun connect(endpoint: SocketAddress?) = connect(endpoint, 0)
-        override fun connect(endpoint: SocketAddress?, timeout: Int) {
+        @Synchronized override fun connect(endpoint: SocketAddress?, timeout: Int) {
             check(!closed)
             try {
                 local.connect(LocalSocketAddress(path, LocalSocketAddress.Namespace.FILESYSTEM))
@@ -50,6 +85,6 @@ internal object LocalGrpc {
             runCatching { local.shutdownInput() }
             runCatching { local.shutdownOutput() }
             local.close()
-        } finally { super.close() } } }
+        } finally { try { super.close() } finally { onClosed(this) } } } }
     }
 }
