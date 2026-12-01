@@ -7,6 +7,8 @@ adb install -r seyro.apk
 adb install -r -t upgrade-test.apk
 adb shell appops set com.seyro.vpn ACTIVATE_VPN allow
 adb shell am start -W -n com.seyro.vpn/.MainActivity
+adb shell am instrument -w -e class com.seyro.vpn.UnixSocketCleanupTest com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/unix-socket-test.txt
+grep -F 'OK (3 tests)' emulator-results/unix-socket-test.txt
 adb shell am instrument -w -e class com.seyro.vpn.VpnResourceStressTest com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/resource-test.txt
 grep -F 'OK (1 test)' emulator-results/resource-test.txt
 test "$(grep -c 'SEYRO_RESOURCE,' emulator-results/resource-test.txt)" -eq 50
