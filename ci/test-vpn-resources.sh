@@ -13,7 +13,7 @@ routing_status=0
 adb shell am instrument -w -e class com.seyro.vpn.HotRoutingResourceTest com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/hot-routing-resource-test.txt || routing_status=1
 grep -F 'OK (1 test)' emulator-results/hot-routing-resource-test.txt || routing_status=1
 component_status=0
-for spec in 'TrafficStatsResourceTest:STATS' 'NativeControllerResourceTest#fiftyDnsCycles:DNS' 'NativeControllerResourceTest#fiftyDialerOwnerCycles:DIALER' 'TunNativeResourceTest:TUN'; do
+for spec in 'TrafficStatsResourceTest:STATS' 'NativeControllerResourceTest#fiftyDnsCycles:DNS' 'NativeControllerResourceTest#fiftyDialerOwnerCycles:DIALER' 'TunNativeResourceTest:TUN' 'ActiveTrafficResourceTest#fiftyHttps:HTTPS' 'ActiveTrafficResourceTest#fiftyDns:DNS_TRAFFIC' 'ActiveTrafficResourceTest#fiftyTcp:TCP_TRAFFIC'; do
   class="${spec%:*}"
   component="${spec#*:}"
   report="emulator-results/component-$component.txt"
