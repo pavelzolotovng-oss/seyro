@@ -10,7 +10,23 @@ internal object ResourceSnapshots {
  fun sockets(): Map<String,String> = checkNotNull(File("/proc/self/fd").listFiles())
   .mapNotNull { f -> runCatching { android.system.Os.readlink(f.path) }.getOrNull()
    ?.takeIf { it.startsWith("socket:[") }?.let { f.name to it } }.toMap()
+ private val inspect by lazy {
+  Class.forName("libXray.LibXray").getMethod("inspectSocket", Long::class.javaPrimitiveType)
+ }
+ fun details(component: String, index: Int, stage: String, sockets: Map<String,String>) {
+  sockets.forEach { (fd, inode) ->
+   val path = "/proc/self/fd/$fd"
+   if (runCatching { android.system.Os.readlink(path) }.getOrNull() == inode) {
+    val metadata = inspect.invoke(null, fd.toLong())
+    if (runCatching { android.system.Os.readlink(path) }.getOrNull() == inode) {
+     val line = "SEYRO_SOCKET,$component,${index+1},$stage,$fd,$inode,$metadata"
+     InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("stream", "\n$line\n") })
+    }
+   }
+  }
+ }
  fun report(component: String, index: Int, stage: String, sockets: Map<String,String>) {
+  if (component == "VPN" && (index == 0 || index == 49)) details(component,index,stage,sockets)
   val line = "SEYRO_COMPONENT,$component,${index+1},$stage,${sockets.size},$sockets"
   InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("stream", "\n$line\n") })
  }
