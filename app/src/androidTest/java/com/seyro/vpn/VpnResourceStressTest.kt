@@ -31,6 +31,7 @@ class VpnResourceStressTest {
             if (condition()) return
             SystemClock.sleep(20)
         }
+        dumpResources("TIMEOUT " + label)
         fail("Timeout: " + label + "; phase=" + SeyroVpnService.state.value + "; resources=" + sample())
     }
     private fun config(mtu: Int): String = """{"log":{"loglevel":"warning"},"inbounds":[{"tag":"tun","protocol":"tun","settings":{"name":"seyro","MTU":$mtu}}],"outbounds":[{"tag":"proxy","protocol":"freedom"},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[]}}"""
@@ -43,6 +44,16 @@ class VpnResourceStressTest {
         else context.startService(intent)
     }
     private fun settled() = SeyroVpnService.state.value in listOf("Подключено", "VPN: нет ответа")
+    private fun dumpResources(label: String) {
+        File("/proc/self/fd").listFiles()?.sortedBy { it.name.toIntOrNull() ?: -1 }?.forEach {
+            val target = runCatching { android.system.Os.readlink(it.path) }.getOrDefault("closed")
+            android.util.Log.i("SeyroResourceTest", "$label FD ${it.name}: $target")
+        }
+        File("/proc/self/task").listFiles()?.forEach {
+            val name = runCatching { File(it, "comm").readText().trim() }.getOrDefault("closed")
+            android.util.Log.i("SeyroResourceTest", "$label THREAD ${it.name}: $name")
+        }
+    }
     private fun idle(): Sample {
         Runtime.getRuntime().gc()
         SystemClock.sleep(1000)
@@ -67,6 +78,7 @@ class VpnResourceStressTest {
                 val stopped = idle()
                 assertEquals("TUN leak at cycle " + index, 0, stopped.tun)
                 samples.add(stopped)
+                dumpResources("STOP " + index)
                 InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
                     putString("stream", "\nSEYRO_RESOURCE," + (index + 1) + "," + started + "," + stopped + "\n")
                 })
