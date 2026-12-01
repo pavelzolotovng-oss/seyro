@@ -14,6 +14,7 @@ go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261011034528-197770444867
 go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261011034528-197770444867
 export PATH="$(go env GOPATH)/bin:$PATH"
 gomobile init
+cp "$root/ci/socket-diagnostics.go" ./seyro_socket_diagnostics.go
 gomobile bind -target android -androidapi 26 -trimpath '-ldflags=-checklinkname=0 -s -w -buildid= -extldflags=-Wl,-z,max-page-size=16384'
 mkdir -p "$root/app/libs"
 cp libXray.aar "$root/app/libs/libxray.aar"
