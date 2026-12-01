@@ -69,20 +69,24 @@ class VpnResourceStressTest {
         val samples = mutableListOf<Sample>()
         try {
             repeat(50) { index ->
+                ResourceSnapshots.report("VPN", index, "before", ResourceSnapshots.sockets())
                 command(SeyroVpnService.START)
                 await("START " + index) { SeyroVpnService.state.value == "Подключено" && XrayEngine.running() }
                 val started = sample()
                 assertTrue("TUN descriptor missing", started.tun > 0)
                 android.util.Log.i("SeyroResourceTest", "START " + index + ": " + started)
+                ResourceSnapshots.report("VPN", index, "start", ResourceSnapshots.sockets())
                 command(SeyroVpnService.SWITCH, 1400)
                 await("SWITCH accepted " + index) { SeyroVpnService.state.value == "Переключение сервера…" }
                 await("SWITCH " + index) { SeyroVpnService.state.value == "Подключено" && XrayEngine.running() }
                 android.util.Log.i("SeyroResourceTest", "SWITCH " + index + ": " + sample())
+                ResourceSnapshots.report("VPN", index, "switch", ResourceSnapshots.sockets())
                 command(SeyroVpnService.STOP)
                 await("STOP " + index) { SeyroVpnService.state.value == "Не подключено" && !XrayEngine.running() }
                 val stopped = idle()
                 assertEquals("TUN leak at cycle " + index, 0, stopped.tun)
                 samples.add(stopped)
+                ResourceSnapshots.report("VPN", index, "stop", ResourceSnapshots.sockets())
                 dumpResources("STOP " + index)
                 InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
                     putString("stream", "\nSEYRO_RESOURCE," + (index + 1) + "," + started + "," + stopped + "\n")
