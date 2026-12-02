@@ -261,13 +261,39 @@ class MainActivity : ComponentActivity() {
            val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(6500, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Restart), label = "travel")
            phase
           } else 0f
+          val connected = vpnState == "Подключено"
+          val sparkCount = if (connected) 12 else 4
+          val sparkColor = if (connected) Color(0xFF20D990) else mapColor
+          val sparkPool = remember { worldDots.filter { kotlin.math.abs(it.x - 0.5f) > 0.25f }.shuffled() }
+          var sparkOffset by remember { mutableIntStateOf(0) }
+          val sparkPhase = remember { Animatable(0f) }
+          LaunchedEffect(connected) {
+           while (true) {
+            sparkPhase.snapTo(0f)
+            sparkPhase.animateTo(1f, tween(2400, easing = LinearEasing))
+            sparkOffset = (sparkOffset + sparkCount) % sparkPool.size
+           }
+          }
           Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
            Canvas(Modifier.fillMaxSize()) {
-            val mapHeight = minOf(size.height, size.width * 0.52f)
+            val mapHeight = minOf(size.height, size.width * 0.52f * 1.08f)
+            val mapWidth = size.width * 1.08f
+            val left = (size.width - mapWidth) / 2f
             val top = (size.height - mapHeight) / 2f
             for (dot in worldDots) {
              val wave = if (animated) ((kotlin.math.cos((dot.x - sweep) * 2.0 * Math.PI) + 1.0) / 2.0).toFloat() else 0f
-             drawCircle(mapColor.copy(alpha = 0.18f + 0.30f * wave), radius = (0.85f + 0.25f * wave).dp.toPx(), center = Offset(dot.x * size.width, top + dot.y * mapHeight))
+             drawCircle(mapColor.copy(alpha = 0.18f + 0.30f * wave), radius = (0.85f + 0.25f * wave).dp.toPx(), center = Offset(left + dot.x * mapWidth, top + dot.y * mapHeight))
+            }
+            repeat(sparkCount) { index ->
+             val dot = sparkPool[(sparkOffset + index) % sparkPool.size]
+             val phase = ((sparkPhase.value - index.toFloat() / sparkCount * 0.35f) / 0.65f).coerceIn(0f, 1f)
+             val glow = kotlin.math.sin(phase * Math.PI).toFloat().coerceIn(0f, 1f)
+             if (glow > 0f) {
+              val point = Offset(left + dot.x * mapWidth, top + dot.y * mapHeight)
+              val halo = 5.4.dp.toPx()
+              drawCircle(Brush.radialGradient(listOf(sparkColor.copy(alpha = glow * 0.65f), Color.Transparent), point, halo), halo, point)
+              drawCircle(sparkColor.copy(alpha = glow), 1.8.dp.toPx(), point)
+             }
             }
             val radius = size.minDimension * 0.43f
             drawCircle(Brush.radialGradient(listOf(indicator.copy(alpha = 0.48f * pulse), Color.Transparent), center, radius * 1.15f), radius * 1.15f)
@@ -306,7 +332,12 @@ class MainActivity : ComponentActivity() {
          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text("Выбранный сервер", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Text(selected?.let { ServerStore.label(it) } ?: if (servers.isEmpty()) "Нет серверов" else "Не выбран", modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLarge)
-          Text("HTTPS: " + (if (vpnState == "Подключено") latencyMs?.let { "$it мс" } ?: "—" else "—"), style = MaterialTheme.typography.bodySmall)
+          var responseInfo by remember { mutableStateOf(false) }
+          Row(verticalAlignment = Alignment.CenterVertically) {
+           Text("Отклик через VPN: " + (if (vpnState == "Подключено") latencyMs?.let { "$it мс" } ?: "—" else "—"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+           IconButton(onClick = { responseInfo = true }) { Text("ⓘ", style = MaterialTheme.typography.titleMedium) }
+          }
+          if (responseInfo) AlertDialog(onDismissRequest = { responseInfo = false }, title = { Text("Отклик через VPN") }, text = { Text("Время получения HTTPS-ответа от внешнего ресурса через VPN с учётом DNS и установки соединения. Чем меньше значение, тем быстрее отклик соединения.") }, confirmButton = { TextButton(onClick = { responseInfo = false }) { Text("Понятно") } })
          }
         }
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
