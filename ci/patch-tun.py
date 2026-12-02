@@ -95,3 +95,67 @@ h = h.replace(old, """if newCtx != nil {
 
     if err := task.Run""")
 freedom.write_text(h)
+
+
+# The upstream periodic activity flag can postpone expiry for another full
+# interval. Track actual last activity instead, retaining configured timeouts.
+timer = p.parent.parent.parent / "common" / "signal" / "timer.go"
+h = timer.read_text()
+assert h.count("updated   chan struct{}") == 1
+h = h.replace('"github.com/xtls/xray-core/common"\n', '').replace('"github.com/xtls/xray-core/common/task"\n', '')
+start = h.index("type ActivityTimer struct")
+end = h.index("func CancelAfterInactivity", start)
+h = h[:start] + """type ActivityTimer struct {
+    mu sync.Mutex
+    timer *time.Timer
+    last time.Time
+    timeout time.Duration
+    onTimeout func()
+    consumed bool
+    generation uint64
+}
+
+func (t *ActivityTimer) Update() {
+    t.mu.Lock()
+    defer t.mu.Unlock()
+    if !t.consumed { t.last = time.Now() }
+}
+
+func (t *ActivityTimer) expire(generation uint64) {
+    t.mu.Lock()
+    if t.consumed || generation != t.generation {
+        t.mu.Unlock()
+        return
+    }
+    remaining := t.timeout - time.Since(t.last)
+    if remaining > 0 {
+        t.timer = time.AfterFunc(remaining, func() { t.expire(generation) })
+        t.mu.Unlock()
+        return
+    }
+    t.consumed = true
+    t.mu.Unlock()
+    t.onTimeout()
+}
+
+func (t *ActivityTimer) SetTimeout(timeout time.Duration) {
+    t.mu.Lock()
+    if t.consumed { t.mu.Unlock(); return }
+    t.generation++
+    generation := t.generation
+    if t.timer != nil { t.timer.Stop() }
+    if timeout <= 0 {
+        t.consumed = true
+        t.mu.Unlock()
+        t.onTimeout()
+        return
+    }
+    t.timeout = timeout
+    t.last = time.Now()
+    t.timer = time.AfterFunc(timeout, func() { t.expire(generation) })
+    t.mu.Unlock()
+}
+
+""" + h[end:]
+h = h.replace('"sync/atomic"', '').replace('updated:   make(chan struct{}, 1),', '')
+timer.write_text(h)
