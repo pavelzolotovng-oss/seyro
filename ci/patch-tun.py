@@ -305,3 +305,143 @@ old = 'seyroFreedomEvent(conn, "cancel"); _ = conn.Close()'
 assert h.count(old) == 2
 h = h.replace(old, 'seyroFreedomEvent(conn, "cancel"); _ = closeOwned()')
 freedom.write_text(h)
+
+# Track DNS at the TUN flow boundary, including queued requests.
+udp = p.with_name("udp_fullcone.go")
+h = udp.read_text()
+old = "if !conn.queue.push(data) {"
+assert h.count(old) == 2
+h = h.replace(old, "if !conn.enqueueDNS(data, dst) {")
+h = h.replace("queue *packetQueue", "queue *packetQueue\n dns seyroDNSState")
+h = h.replace("err := c.handler.writePacket(b.Bytes(), dst, c.src)", "err := c.writeDNSReply(b.Bytes(), dst)")
+h = h.replace("err := c.handler.writePacket(p, c.dst, c.src)", "err := c.writeDNSReply(p, c.dst)")
+udp.write_text(h)
+udp.with_name("seyro_dns.go").write_text("""package tun
+
+import (
+ "encoding/binary"
+ "sync"
+ "strings"
+ "github.com/xtls/xray-core/common/buf"
+ "github.com/xtls/xray-core/common/net"
+)
+
+type seyroDNSKey struct {
+ dst net.Destination
+ id uint16
+ question string
+}
+type seyroDNSState struct {
+ mu sync.Mutex
+ disabled bool
+ pending map[seyroDNSKey]struct{}
+}
+
+// Only standard single-question DNS messages with uncompressed questions.
+// Unsupported messages retain the original generic UDP lifecycle.
+func seyroDNSQuestion(p []byte, dst net.Destination, reply bool) (seyroDNSKey, bool) {
+ var k seyroDNSKey
+ if dst.Port != 53 || len(p) < 17 || (p[2]&0x80 != 0) != reply ||
+ p[2]&0x78 != 0 || binary.BigEndian.Uint16(p[4:6]) != 1 { return k,false }
+ i := 12
+ for {
+  if i >= len(p) || i-12 > 255 { return k,false }
+  n := int(p[i]); i++
+  if n == 0 { break }
+  if n > 63 || i+n > len(p) { return k,false }
+  i += n
+ }
+ if i+4 > len(p) { return k,false }
+ k = seyroDNSKey{dst:dst,id:binary.BigEndian.Uint16(p[:2]),question:strings.ToLower(string(p[12:i]))+string(p[i:i+4])}
+ return k,true
+}
+func (s *seyroDNSState) request(p []byte, dst net.Destination) {
+ if s.disabled { return }
+ k,ok := seyroDNSQuestion(p,dst,false)
+ if !ok || len(s.pending)>=1024 { s.disabled=true; s.pending=nil; return }
+ if s.pending==nil { s.pending=make(map[seyroDNSKey]struct{}) }
+ s.pending[k]=struct{}{}
+}
+func (s *seyroDNSState) response(p []byte,dst net.Destination) bool {
+ if s.disabled { return false }
+ k,ok := seyroDNSQuestion(p,dst,true)
+ if !ok { return false }
+ if _,ok=s.pending[k]; !ok { return false }
+ delete(s.pending,k)
+ return len(s.pending)==0
+}
+func (c *udpConn) enqueueDNS(b *buf.Buffer,dst net.Destination) bool {
+ c.dns.mu.Lock()
+ defer c.dns.mu.Unlock()
+ // Register before releasing the lock; a fast reply cannot overtake registration.
+ k,ok := seyroDNSQuestion(b.Bytes(),dst,false)
+ _ = k
+ // queue.push may hand ownership to the reader immediately.
+ if !ok { c.dns.disabled=true; c.dns.pending=nil }
+ if !c.dns.disabled { c.dns.request(b.Bytes(),dst) }
+ if !c.queue.push(b) {
+  // Conservatively fall back instead of expiring a flow with dropped packets.
+  c.dns.disabled=true; c.dns.pending=nil
+  return false
+ }
+ return true
+}
+func (c *udpConn) writeDNSReply(b []byte,dst net.Destination) error {
+ // Same lock order as HandlePacket: handler then DNS state then queue.
+ u:=c.handler
+ u.Lock()
+ defer u.Unlock()
+ c.dns.mu.Lock()
+ defer c.dns.mu.Unlock()
+ if u.udpConns[c.src]!=c { return nil }
+ if err:=u.writePacket(b,dst,c.src); err!=nil { return err }
+ if c.dns.response(b,dst) {
+  delete(u.udpConns,c.src)
+  c.queue.close()
+ }
+ return nil
+}
+""")
+udp.with_name("seyro_dns_test.go").write_text("""package tun
+
+import (
+ "testing"
+ "github.com/xtls/xray-core/common/net"
+)
+func TestSeyroDNSParallelAndRetry(t *testing.T) {
+ dst:=net.UDPDestination(net.ParseAddress("1.1.1.1"),53)
+ other:=net.UDPDestination(net.ParseAddress("8.8.8.8"),53)
+ q:=[]byte{0,1,1,0,0,1,0,0,0,0,0,0,1,'a',0,0,1,0,1}
+ q2:=append([]byte(nil),q...); q2[1]=2
+ a:=append([]byte(nil),q...); a[2]|=128
+ a2:=append([]byte(nil),q2...); a2[2]|=128
+ var s seyroDNSState
+ s.request(q,dst); s.request(q,dst); s.request(q2,dst)
+ if s.response(a,other) || len(s.pending)!=2 { t.Fatal("wrong endpoint accepted") }
+ if s.response(a,dst) || len(s.pending)!=1 { t.Fatal("parallel request lost") }
+ if s.response(a,dst) { t.Fatal("duplicate response completed flow") }
+ if !s.response(a2,dst) { t.Fatal("flow not completed") }
+ s.request(q,dst)
+ if !s.response(a,dst) { t.Fatal("repeated query failed") }
+}
+func TestSeyroDNSFallback(t *testing.T) {
+ dst:=net.UDPDestination(net.ParseAddress("1.1.1.1"),53)
+ var s seyroDNSState
+ s.request([]byte{1,2},dst)
+ if !s.disabled { t.Fatal("unsupported traffic must retain original lifecycle") }
+}
+""")
+# UDP EOF should not wait for the general inactivity timeout: the TUN flow
+# has already delivered its final response and removed its map entry.
+h = freedom.read_text()
+old = "defer timer.SetTimeout(plcy.Timeouts.DownlinkOnly)"
+assert h.count(old) == 1
+h = h.replace(old, """defer timer.SetTimeout(plcy.Timeouts.DownlinkOnly)
+        defer func() {
+            if destination.Network == net.Network_UDP && inbound != nil && inbound.Name == "tun" {
+                cancel()
+                if newCancel != nil { newCancel() }
+                _ = closeOwned()
+            }
+        }()""")
+freedom.write_text(h)
