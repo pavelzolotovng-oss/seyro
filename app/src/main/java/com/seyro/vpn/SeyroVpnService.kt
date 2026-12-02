@@ -212,7 +212,7 @@ class SeyroVpnService : VpnService() {
                     getSystemService(NotificationManager::class.java).notify(ID, notification(status.label))
                     syncRouting()
                     startStats(statsPort)
-                    startMonitor(currentConfig, intent.getBooleanExtra(RECONNECT, true))
+                    startMonitor(currentConfig, intent.getBooleanExtra(RECONNECT, true), if (alternate == null || currentConfig == config) alternate else config)
                 }
             }
         } catch (failure: Throwable) {
@@ -226,10 +226,12 @@ class SeyroVpnService : VpnService() {
     }
 
     private var monitoredConfig: String? = null
+    private var monitoredAlternate: String? = null
 
     private fun switchServer(intent: Intent) {
         if (stopping) return
         val previous = monitoredConfig
+        val previousAlternate = monitoredAlternate
         val previousLink = intent.getStringExtra("previous_link")
         try {
             val root = org.json.JSONObject(requireNotNull(intent.getStringExtra(CONFIG)))
@@ -239,7 +241,8 @@ class SeyroVpnService : VpnService() {
             root.put("env", env)
             statsConfig(root, routingPort)
             stopBackgroundTasks()
-            var config = root.toString()
+            val primaryConfig = root.toString()
+            var config = primaryConfig
             if (!lifecycle.restart(config)) return
             appliedRouting = null
             syncRouting()
@@ -263,7 +266,7 @@ class SeyroVpnService : VpnService() {
             if (!transition(status, VpnPhase.SWITCHING)) return
             getSystemService(NotificationManager::class.java).notify(ID, notification(status.label))
             startStats(routingPort)
-            startMonitor(config, intent.getBooleanExtra(RECONNECT, true))
+            startMonitor(config, intent.getBooleanExtra(RECONNECT, true), if (alternate == null || config == primaryConfig) alternate else primaryConfig)
         } catch (failure: Exception) {
             Diagnostics.detail(this, "Server switch: " + failure.javaClass.simpleName)
             if (!stopping && previous != null) {
@@ -279,7 +282,7 @@ class SeyroVpnService : VpnService() {
                     if (reachable) connectedSince.value = android.os.SystemClock.elapsedRealtime()
                     getSystemService(NotificationManager::class.java).notify(ID, notification(status.label))
                     startStats(routingPort)
-                    startMonitor(previous, intent.getBooleanExtra(RECONNECT, true))
+                    startMonitor(previous, intent.getBooleanExtra(RECONNECT, true), previousAlternate)
                     true
                 }.getOrDefault(false)
                 if (restored) return
@@ -288,9 +291,10 @@ class SeyroVpnService : VpnService() {
         }
     }
 
-    private fun startMonitor(config: String, reconnect: Boolean) {
+    private fun startMonitor(config: String, reconnect: Boolean, alternate: String? = null) {
         stopMonitor()
         monitoredConfig = config
+        monitoredAlternate = alternate
         val tick = Runnable {
             val initialPhase = currentPhase()
             if (!stopping && initialPhase in setOf(VpnPhase.CONNECTED, VpnPhase.UNREACHABLE)) {
@@ -298,7 +302,18 @@ class SeyroVpnService : VpnService() {
                     var reachable = XrayEngine.running() && TunnelProbe.check(this, probeCancellation) { stopping }
                     if (currentPhase() == initialPhase && recovery.shouldRetry(reachable, reconnect, stopping, android.os.SystemClock.elapsedRealtime())) {
                         Diagnostics.record(this, Diagnostics.Event.RECONNECT)
-                        if (lifecycle.restart(config)) {
+                        val active = requireNotNull(monitoredConfig)
+                        val backup = monitoredAlternate
+                        val next = if (backup != null) {
+                            val replacement = org.json.JSONObject(backup)
+                            replacement.put("env", org.json.JSONObject(active).getJSONObject("env"))
+                            statsConfig(replacement, routingPort)
+                            Diagnostics.record(this, Diagnostics.Event.FALLBACK)
+                            replacement.toString()
+                        } else active
+                        if (lifecycle.restart(next)) {
+                            monitoredConfig = next
+                            if (backup != null) monitoredAlternate = active
                             appliedRouting = null
                             syncRouting()
                             if (!stopping) reachable = TunnelProbe.check(this, probeCancellation) { stopping }
