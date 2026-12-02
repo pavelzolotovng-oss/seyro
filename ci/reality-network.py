@@ -70,9 +70,13 @@ def stop(p):
 def wait_port(p, process):
     for _ in range(100):
         if process.poll() is not None: raise RuntimeError("fixture exited")
-        try:
-            with socket.create_connection(("127.0.0.1",p),timeout=.1): return
-        except OSError: time.sleep(.1)
+        # Check Linux LISTEN state without injecting an invalid TLS ClientHello.
+        with open("/proc/net/tcp") as table:
+            for line in table.readlines()[1:]:
+                fields = line.split()
+                if fields[1] == f"0100007F:{p:04X}" and fields[3] == "0A":
+                    return
+        time.sleep(.1)
     raise RuntimeError("fixture did not listen")
 
 with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
@@ -100,9 +104,10 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
             self.request.settimeout(5)
             try:
                 with ctx.wrap_socket(self.request,server_side=True) as conn:
+                    print("TLS fixture negotiated", conn.version(), conn.selected_alpn_protocol(), flush=True)
                     conn.recv(4096)
-            except (OSError, ssl.SSLError):
-                pass
+            except OSError as exc:
+                print("TLS fixture connection ended:", repr(exc), flush=True)
     class ThreadedTLS(socketserver.ThreadingTCPServer):
         daemon_threads = True
     target = stack.enter_context(ThreadedTLS(("127.0.0.1",tls),TLS))
@@ -138,12 +143,15 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
         if t=="tcp": account["flow"]="xtls-rprx-vision"
         return launch("client",{"inbounds":[{"listen":"127.0.0.1","port":local,"protocol":"socks","settings":{"auth":"noauth"}}],"outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"127.0.0.1","port":ports[t],"users":[account]}]},"streamSettings":stream(t,False)},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[{"type":"field","port":str(direct_port),"outboundTag":"direct"}]}},local)
     def verify():
+        print("Checking proxied echo", flush=True)
         with socks(local,echo) as s:
             s.sendall(b"PING")
             assert exact(s,10)==b"127.0.0.2\n"
+        print("Checking direct routing", flush=True)
         with socks(local,direct_port) as s:
             s.sendall(b"PING")
             assert exact(s,10)==b"127.0.0.1\n"
+        print("Checking DNS over TCP", flush=True)
         with socks(local,dns) as s:
             q=b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x04test\x05local\x00\x00\x01\x00\x01"
             s.sendall(struct.pack("!H",len(q))+q)
