@@ -159,3 +159,62 @@ func (t *ActivityTimer) SetTimeout(timeout time.Duration) {
 """ + h[end:]
 h = h.replace('"sync/atomic"', '').replace('updated:   make(chan struct{}, 1),', '')
 timer.write_text(h)
+
+timer.with_name("seyro_activity_timer_test.go").write_text("""package signal
+
+import (
+    "context"
+    "sync"
+    "sync/atomic"
+    "testing"
+    "time"
+)
+
+func TestSeyroActivityRefresh(t *testing.T) {
+    ctx, cancel := context.WithCancel(context.Background())
+    defer cancel()
+    timer := CancelAfterInactivity(ctx, cancel, 200*time.Millisecond)
+    for i := 0; i < 5; i++ {
+        time.Sleep(40*time.Millisecond)
+        timer.Update()
+        if ctx.Err() != nil { t.Fatal("expired during activity") }
+    }
+    last := time.Now()
+    select {
+    case <-ctx.Done():
+        if time.Since(last) < 190*time.Millisecond { t.Fatal("expired early") }
+    case <-time.After(350*time.Millisecond):
+        t.Fatal("did not expire after last activity")
+    }
+}
+
+func TestSeyroActivityConcurrentFinish(t *testing.T) {
+    for i := 0; i < 50; i++ {
+        var calls atomic.Int32
+        done := make(chan struct{})
+        timer := CancelAfterInactivity(context.Background(), func() {
+            if calls.Add(1) == 1 { close(done) }
+        }, time.Millisecond)
+        var wg sync.WaitGroup
+        for j := 0; j < 20; j++ {
+            wg.Add(1)
+            go func(j int) {
+                defer wg.Done()
+                switch j % 3 {
+                case 0: timer.Update()
+                case 1: timer.SetTimeout(0)
+                case 2: timer.SetTimeout(time.Millisecond)
+                }
+            }(j)
+        }
+        wg.Wait()
+        select {
+        case <-done:
+        case <-time.After(time.Second): t.Fatal("missing cancellation")
+        }
+        timer.SetTimeout(0)
+        time.Sleep(5*time.Millisecond)
+        if calls.Load() != 1 { t.Fatalf("callbacks: %d", calls.Load()) }
+    }
+}
+""")
