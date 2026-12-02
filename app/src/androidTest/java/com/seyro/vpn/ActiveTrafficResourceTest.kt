@@ -23,10 +23,9 @@ class ActiveTrafficResourceTest {
  }
  private fun exercise(component: String, idleRegression: Boolean = false, action: (android.net.Network) -> Unit) {
   assertNull(VpnService.prepare(context))
-  val config = """{"log":{"loglevel":"warning"},"inbounds":[{"tag":"tun","protocol":"tun","settings":{"name":"seyro","MTU":1500}}],"outbounds":[{"tag":"proxy","protocol":"freedom"},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[]}}"""
+  val config = """{"env":{"SEYRO_UDP_TRACE":"1"},"log":{"loglevel":"warning"},"inbounds":[{"tag":"tun","protocol":"tun","settings":{"name":"seyro","MTU":1500}}],"outbounds":[{"tag":"proxy","protocol":"freedom"},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[]}}"""
   val samples = mutableListOf<Int>()
   val baseline = ResourceSnapshots.sockets()
-  android.system.Os.setenv("SEYRO_UDP_TRACE", "1", true)
   try {
    context.startForegroundService(Intent(context,SeyroVpnService::class.java).setAction(SeyroVpnService.START)
     .putExtra(SeyroVpnService.CONFIG,config).putExtra(SeyroVpnService.MTU,1500).putExtra(SeyroVpnService.RECONNECT,false))
@@ -66,7 +65,6 @@ class ActiveTrafficResourceTest {
    val stopped = ResourceSnapshots.sockets()
    ResourceSnapshots.report(component,0,"core_stopped",stopped)
    ResourceSnapshots.details(component,0,"core_stopped",stopped)
-   android.system.Os.unsetenv("SEYRO_UDP_TRACE")
   }
   if (!idleRegression) ResourceSnapshots.verify(samples)
   else assertEquals(50, samples.size)
