@@ -39,6 +39,13 @@ adb shell am instrument -w -e class com.seyro.vpn.VpnResourceStressTest com.seyr
 grep -F 'OK (1 test)' emulator-results/resource-test.txt
 test "$(grep -c 'SEYRO_RESOURCE,' emulator-results/resource-test.txt)" -eq 50
 
+adb logcat -d > emulator-results/resource-logcat.txt
+grep -F SEYRO_UDP_LIFECYCLE emulator-results/resource-logcat.txt > emulator-results/udp-lifecycle.txt
+test -s emulator-results/udp-lifecycle.txt
+for event in create freedom_owner read write cancel close; do
+  grep -q "event=$event " emulator-results/udp-lifecycle.txt
+done
+
 test "$native_status" -eq 0
 
 test "$routing_status" -eq 0
