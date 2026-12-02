@@ -11,6 +11,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -71,59 +83,111 @@ fun SubscriptionScreen(context: Context) {
   val expired = expiry != null && expiry * 1000 <= now
   val exhausted = total != null && total > 0 && used != null && used >= total
   val active = !expired && !exhausted && expiry != null
+  val announce = SubscriptionMetadata.decode(metadata.optString("announce"))
+  val tariff = Regex("(?i)(?:ваш\\s+)?тариф\\s*[:—-]?\\s*[«\"]([^»\"\\n]+)[»\"]").find(announce)?.groupValues?.get(1)?.trim()
+  // Recognize only the existing complete CORE templates; custom notices stay verbatim.
+  val notice = when {
+   announce == "⚠️ Доступ заблокирован. Обратитесь в поддержку. 🛡️" -> "admin"
+   announce == "⏳ Подписка неактивна. Проверьте её в личном кабинете." -> "inactive"
+   announce == "💡 Нет активной подписки. Выберите тариф в личном кабинете." -> "none"
+   announce == "⏳ Срок подписки истёк. Продлите подписку в личном кабинете." -> "time"
+   announce == "🔥 Лимит трафика исчерпан. Продлите подписку в личном кабинете." -> "traffic"
+   announce.startsWith("💎 Добро пожаловать, ") && announce.endsWith("! VIP-доступ активен. ⭐") -> "vip"
+   announce.startsWith("✅ Добро пожаловать, ") && announce.endsWith("» активен. 🎉") && tariff != null -> "active"
+   else -> null
+  }
   val status = when {
-   expired -> "Срок подписки истёк"
-   exhausted -> "Лимит трафика исчерпан"
+   notice == "admin" -> "Доступ заблокирован"
+   notice == "inactive" -> "Подписка неактивна"
+   notice == "none" -> "Нет активной подписки"
+   expired || notice == "time" -> "Срок подписки истёк"
+   exhausted || notice == "traffic" -> "Лимит трафика исчерпан"
+   notice == "vip" -> "VIP-доступ активен"
    active -> "Подписка активна"
    else -> "Статус подписки неизвестен"
   }
-  val accent = if (active) androidx.compose.ui.graphics.Color(0xFF15966B) else if (expired || exhausted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+  val accent = when (status) {
+   "Подписка активна" -> Color(0xFF15966B)
+   "VIP-доступ активен" -> Color(0xFFB18A36)
+   "Доступ заблокирован", "Лимит трафика исчерпан" -> MaterialTheme.colorScheme.error
+   "Срок подписки истёк", "Подписка неактивна" -> Color(0xFFB88732)
+   else -> MaterialTheme.colorScheme.onSurfaceVariant
+  }
   val date = expiry?.let { java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it * 1000)) }
-  val announce = SubscriptionMetadata.decode(metadata.optString("announce"))
-  val tariff = Regex("(?i)(?:ваш\\s+)?тариф\\s*[:—-]?\\s*[«\"]([^»\"\\n]+)[»\"]").find(announce)?.groupValues?.get(1)?.trim()
-  Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-   colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-   border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.25f))) {
-   Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-     Surface(shape = androidx.compose.foundation.shape.CircleShape, color = accent, modifier = Modifier.size(44.dp)) {
-      Box(contentAlignment = androidx.compose.ui.Alignment.Center) { Text(if (active) "✓" else "!", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineSmall) }
-     }
-     Column(Modifier.weight(1f)) {
-      Text(status, color = accent, style = MaterialTheme.typography.titleLarge)
-      Text(tariff?.takeIf { it.isNotBlank() }?.let { "Тариф «$it»" } ?: "Тариф не указан", color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(date?.let { "Действует до $it" } ?: "Срок не указан", style = MaterialTheme.typography.bodySmall)
-     }
-    }
-    HorizontalDivider()
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-      Text("Осталось", color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(expiry?.let { "${kotlin.math.ceil((it * 1000 - now).coerceAtLeast(0L) / 86400000.0).toLong()} дн." } ?: "—", style = MaterialTheme.typography.headlineSmall)
-     }
-     Column(Modifier.weight(1.35f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-      Text("Использовано", color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text((used?.let { gb(it) } ?: "—") + " / " + (total?.let { if (it == 0L) "Безлимит" else gb(it.toDouble()) } ?: "—"), style = MaterialTheme.typography.titleMedium)
-      if (used != null && total != null && total > 0L) {
-       val fraction = (used / total).coerceIn(0.0, 1.0).toFloat()
-       LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-       Text("${(used / total * 100).toInt()}% лимита · осталось " + gb((total - used).coerceAtLeast(0.0)), style = MaterialTheme.typography.bodySmall)
-      }
+  val noticeText = when (notice) {
+   "admin" -> "Обратитесь в поддержку."
+   "inactive" -> "Проверьте её в личном кабинете."
+   "none" -> "Выберите тариф в личном кабинете."
+   "time", "traffic" -> "Продлите подписку в личном кабинете."
+   "active" -> announce.removePrefix("✅ ").removeSuffix(" 🎉")
+   "vip" -> announce.removePrefix("💎 ").removeSuffix(" ⭐")
+   else -> announce
+  }
+  SubscriptionPanel(accent.copy(alpha = 0.6f)) {
+   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Surface(shape = CircleShape, color = accent.copy(alpha = 0.15f), modifier = Modifier.size(44.dp)) {
+     Box(contentAlignment = Alignment.Center) {
+      Text(when (status) { "Подписка активна" -> "✓"; "VIP-доступ активен" -> "◇"; else -> "!" }, color = accent, style = MaterialTheme.typography.headlineSmall)
      }
     }
-    if (announce.isNotBlank()) {
-     HorizontalDivider()
-     Text(announce, style = MaterialTheme.typography.bodyMedium)
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+     Text(status, color = accent, style = MaterialTheme.typography.titleMedium)
+     if (noticeText.isNotBlank()) Text(noticeText, style = MaterialTheme.typography.bodyMedium)
     }
-    HorizontalDivider()
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-     Text("Интервал обновления", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-     Text((metadata.optString("profile-update-interval").toLongOrNull()?.takeIf { it > 0 }?.let { "$it ч" } ?: "Не указан"), style = MaterialTheme.typography.bodySmall)
+   }
+  }
+  SubscriptionPanel {
+   Text("Тариф и срок действия", style = MaterialTheme.typography.titleMedium)
+   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.weight(1f)) {
+     Text("Тариф", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+     Text(tariff ?: if (notice == "vip") "VIP" else "—", style = MaterialTheme.typography.titleLarge)
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-     Text("Последнее обновление", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-     Text(if (updated > 0L) java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(updated)) else "—", style = MaterialTheme.typography.bodySmall)
+    Column(Modifier.weight(1f)) {
+     Text("Осталось", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+     Text(expiry?.let { "${kotlin.math.ceil((it * 1000 - now).coerceAtLeast(0L) / 86400000.0).toLong()} дн." } ?: "—", style = MaterialTheme.typography.titleLarge)
     }
+   }
+   HorizontalDivider()
+   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text("Действует до", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+    Text(date ?: "—", style = MaterialTheme.typography.bodySmall)
+   }
+  }
+  SubscriptionPanel {
+   Text("Интернет-трафик", style = MaterialTheme.typography.titleMedium)
+   val fraction = if (used != null && total != null && total > 0) (used / total).coerceIn(0.0, 1.0).toFloat() else null
+   val animatedFraction by animateFloatAsState(fraction ?: 0f, tween(650), label = "traffic usage")
+   val primary = MaterialTheme.colorScheme.primary
+   val track = MaterialTheme.colorScheme.surfaceVariant
+   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Box(Modifier.size(100.dp), contentAlignment = Alignment.Center) {
+     Canvas(Modifier.fillMaxSize().padding(6.dp)) {
+      val stroke = Stroke(7.dp.toPx(), cap = StrokeCap.Round)
+      drawCircle(track, radius = (size.minDimension - stroke.width) / 2f, style = stroke)
+      val inset = stroke.width / 2f
+      if (animatedFraction > 0f) drawArc(primary, -90f, animatedFraction * 360f, false, topLeft = Offset(inset, inset), size = Size(size.width - stroke.width, size.height - stroke.width), style = stroke)
+     }
+     Text(if (total == 0L) "∞" else fraction?.let { "${(it * 100).toInt()}%" } ?: "—", style = MaterialTheme.typography.headlineSmall)
+    }
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+     Text("Использовано", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+     Text((used?.let { gb(it) } ?: "—") + " / " + (total?.let { if (it == 0L) "Безлимит" else gb(it.toDouble()) } ?: "—"), style = MaterialTheme.typography.titleMedium)
+     Text("Доступно", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+     Text(if (total == 0L) "Безлимит" else if (total != null && used != null) gb((total - used).coerceAtLeast(0.0)) else "—", color = primary, style = MaterialTheme.typography.titleLarge)
+    }
+   }
+  }
+  SubscriptionPanel {
+   Text("Синхронизация", style = MaterialTheme.typography.titleMedium)
+   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text("Интервал обновления", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+    Text(metadata.optString("profile-update-interval").toLongOrNull()?.takeIf { it > 0 }?.let { "$it ч" } ?: "—", style = MaterialTheme.typography.bodySmall)
+   }
+   HorizontalDivider()
+   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text("Последнее обновление", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+    Text(if (updated > 0L) java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(updated)) else "—", style = MaterialTheme.typography.bodySmall)
    }
   }
  }
@@ -167,4 +231,13 @@ fun SubscriptionScreen(context: Context) {
    .onFailure { message = "Не удалось открыть Telegram" }
  }, modifier = Modifier.fillMaxWidth()) { Text("Регистрация через Telegram") }
  if (saved) TextButton(modifier = Modifier.fillMaxWidth(), enabled = !loading, onClick = { confirmRemove = true }) { Text("Удалить подписку", color = MaterialTheme.colorScheme.error) }
+}
+
+@Composable
+private fun SubscriptionPanel(border: Color = MaterialTheme.colorScheme.outlineVariant, content: @Composable ColumnScope.() -> Unit) {
+ OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+  colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+  border = BorderStroke(1.dp, border)) {
+  Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+ }
 }
