@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+dir="$PWD/emulator-results/android-reality"
+mkdir -p "$dir"
+manifest="$dir/manifest.json"
+report="$dir/instrumentation.txt"
+rm -f "$manifest" "$dir/manifest.command" "$dir/manifest.ack" "$dir/"*.access
+python3 -u ci/android-reality-fixture.py ./xray-fixture "$manifest" > "$dir/fixture.log" 2>&1 &
+fixture=$!
+test_pid=
+cleanup() {
+  if [ -n "$test_pid" ]; then kill "$test_pid" 2>/dev/null || true; fi
+  kill "$fixture" 2>/dev/null || true
+  wait "$fixture" 2>/dev/null || true
+  rm -f "$manifest" "$dir/manifest.command" "$dir/manifest.ack"
+}
+trap cleanup EXIT
+for i in $(seq 1 100); do
+  test -s "$manifest" && break
+  kill -0 "$fixture"
+  sleep .2
+done
+test -s "$manifest"
+tcp=$(python3 -c 'import json,base64,sys; print(base64.b64encode(json.dumps(json.load(open(sys.argv[1]))["tcp"]).encode()).decode())' "$manifest")
+xhttp=$(python3 -c 'import json,base64,sys; print(base64.b64encode(json.dumps(json.load(open(sys.argv[1]))["xhttp"]).encode()).decode())' "$manifest")
+adb shell appops set --user 0 com.seyro.vpn ACTIVATE_VPN allow
+adb shell am start -W -n com.seyro.vpn/.MainActivity
+adb shell am instrument -w -e class com.seyro.vpn.AndroidRealityRecoveryTest -e tcp "$tcp" -e xhttp "$xhttp" com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner > "$report" 2>&1 &
+test_pid=$!
+stage() {
+  for i in $(seq 1 210); do
+    grep -Fq "SEYRO_REALITY_STAGE,$1" "$report" && return
+    kill -0 "$test_pid" || { cat "$report"; return 1; }
+    sleep 1
+  done
+  cat "$report"
+  return 1
+}
+control() {
+  rm -f "$dir/manifest.ack"
+  printf '%s\n' "$1" > "$dir/command.tmp"
+  mv "$dir/command.tmp" "$dir/manifest.command"
+  for i in $(seq 1 100); do
+    if [ -f "$dir/manifest.ack" ] && [ "$(cat "$dir/manifest.ack")" = "$1" ]; then return; fi
+    kill -0 "$fixture"
+    sleep .2
+  done
+  return 1
+}
+stage TCP_CONNECTED
+grep -E 'accepted .*:443' "$dir/server-tcp.access"
+test ! -s "$dir/server-xhttp.access"
+control 'stop tcp'
+stage XHTTP_CONNECTED
+grep -E 'accepted .*:443' "$dir/server-xhttp.access"
+control 'start tcp'
+# Count the newly restarted server's access entries before the second outage.
+before=$(grep -Ec 'accepted .*:443' "$dir/server-tcp.access" || true)
+control 'stop xhttp'
+stage TCP_RECOVERED
+after=$(grep -Ec 'accepted .*:443' "$dir/server-tcp.access" || true)
+test "$after" -gt "$before"
+stage STOPPED
+wait "$test_pid"
+test_pid=
+cat "$report"
+grep -F 'OK (1 test)' "$report"
