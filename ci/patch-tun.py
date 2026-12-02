@@ -53,3 +53,29 @@ func TestBorrowedTunOwnership(t *testing.T) {
     if _, err := duplicateAndroidTun(-1); err == nil { t.Fatal("invalid descriptor accepted") }
 }
 """)
+
+
+# Tie detached TUN session contexts to the lifetime of their handler.
+handler = p.with_name("handler.go")
+h = handler.read_text()
+for old, new in [
+    ("ctx             context.Context", "ctx             context.Context\n\tcancel          context.CancelFunc"),
+    ("t.ctx = core.ToBackgroundDetachedContext(ctx)", "t.ctx, t.cancel = context.WithCancel(core.ToBackgroundDetachedContext(ctx))"),
+    ("func (t *Handler) Close() error {", "func (t *Handler) Close() error {\n\tif t.cancel != nil { t.cancel() }"),
+]:
+    assert h.count(old) == 1, old
+    h = h.replace(old, new)
+handler.write_text(h)
+
+# A cancelled session must unblock the actual UDP socket read, not only the pipe.
+freedom = p.parent.parent / "freedom" / "freedom.go"
+h = freedom.read_text()
+old = "defer conn.Close()"
+assert h.count(old) == 1
+h = h.replace(old, old + """
+    if destination.Network == net.Network_UDP {
+        stopClose := context.AfterFunc(ctx, func() { _ = conn.Close() })
+        defer stopClose()
+    }
+""")
+freedom.write_text(h)
