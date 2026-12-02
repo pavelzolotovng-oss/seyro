@@ -16,6 +16,7 @@ go mod edit -replace "github.com/xtls/xray-core=$work/Xray-core"
 (cd "$work/Xray-core" && go build -o "$work/xray-fixture" ./main)
 python3 -m py_compile "$root/ci/reality-network.py"
 python3 "$root/ci/reality-network.py" "$work/xray-fixture"
+cp "$work/xray-fixture" "$root/xray-fixture"
 go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261011034528-197770444867
 go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261011034528-197770444867
 export PATH="$(go env GOPATH)/bin:$PATH"
