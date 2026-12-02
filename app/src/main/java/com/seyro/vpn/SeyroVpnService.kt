@@ -302,18 +302,11 @@ class SeyroVpnService : VpnService() {
                     var reachable = XrayEngine.running() && TunnelProbe.check(this, probeCancellation) { stopping }
                     if (currentPhase() == initialPhase && recovery.shouldRetry(reachable, reconnect, stopping, android.os.SystemClock.elapsedRealtime())) {
                         Diagnostics.record(this, Diagnostics.Event.RECONNECT)
-                        val active = requireNotNull(monitoredConfig)
-                        val backup = monitoredAlternate
-                        val next = if (backup != null) {
-                            val replacement = org.json.JSONObject(backup)
-                            replacement.put("env", org.json.JSONObject(active).getJSONObject("env"))
-                            statsConfig(replacement, routingPort)
-                            Diagnostics.record(this, Diagnostics.Event.FALLBACK)
-                            replacement.toString()
-                        } else active
-                        if (lifecycle.restart(next)) {
-                            monitoredConfig = next
-                            if (backup != null) monitoredAlternate = active
+                        if (monitoredAlternate != null) Diagnostics.record(this, Diagnostics.Event.FALLBACK)
+                        val plan = TransportRecovery(requireNotNull(monitoredConfig), monitoredAlternate)
+                        if (plan.restart(lifecycle) { stopping || currentPhase() != initialPhase }) {
+                            monitoredConfig = plan.active
+                            monitoredAlternate = plan.alternate
                             appliedRouting = null
                             syncRouting()
                             if (!stopping) reachable = TunnelProbe.check(this, probeCancellation) { stopping }
