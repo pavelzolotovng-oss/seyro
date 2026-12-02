@@ -30,6 +30,8 @@ class ActiveTrafficResourceTest {
    context.startForegroundService(Intent(context,SeyroVpnService::class.java).setAction(SeyroVpnService.START)
     .putExtra(SeyroVpnService.CONFIG,config).putExtra(SeyroVpnService.MTU,1500).putExtra(SeyroVpnService.RECONNECT,false))
    await { SeyroVpnService.state.value == "Подключено" && XrayEngine.running() }
+   // CONNECTED precedes the first successful stats samples and gRPC connection.
+   await { TrafficStats.speed.value != null }
    val active = ResourceSnapshots.sockets()
    ResourceSnapshots.details(component,0,"active_baseline",active)
    val activeBaseline = active.values.toSet()
@@ -65,6 +67,10 @@ class ActiveTrafficResourceTest {
    val stopped = ResourceSnapshots.sockets()
    ResourceSnapshots.report(component,0,"core_stopped",stopped)
    ResourceSnapshots.details(component,0,"core_stopped",stopped)
+   if (idleRegression) {
+    val retainedAfterStop = stopped.values.toSet() - baseline.values.toSet()
+    assertTrue("New sockets still open after STOP: $retainedAfterStop", retainedAfterStop.isEmpty())
+   }
   }
   if (!idleRegression) ResourceSnapshots.verify(samples)
   else assertEquals(50, samples.size)
