@@ -53,6 +53,9 @@ for attempt in $(seq 1 30); do
   sleep 1
 done
 test "$installer_gone" = 1
+# Package replacement broadcasts can still force-stop the app after the
+# version becomes visible. Drain the system broadcast queue before relaunch.
+adb shell am wait-for-broadcast-idle | tee emulator-results/relaunch-broadcast-idle.txt
 adb shell am force-stop com.seyro.vpn
 adb shell am start -W -n com.seyro.vpn/.MainActivity | tee emulator-results/relaunch.txt
 grep -F 'Status: ok' emulator-results/relaunch.txt
