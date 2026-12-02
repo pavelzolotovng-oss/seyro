@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p emulator-results
-trap 'adb logcat -d > emulator-results/resource-logcat.txt || true; adb shell dumpsys meminfo com.seyro.vpn > emulator-results/resource-meminfo.txt || true' EXIT
+trap 'adb logcat -d > emulator-results/resource-logcat.txt || true; grep -F SEYRO_UDP_LIFECYCLE emulator-results/resource-logcat.txt > emulator-results/udp-lifecycle.txt || true; adb shell dumpsys meminfo com.seyro.vpn > emulator-results/resource-meminfo.txt || true' EXIT
 adb shell am force-stop com.seyro.vpn
+adb logcat -G 16M
 adb install -r seyro.apk
 adb install -r -t upgrade-test.apk
 grant_vpn() {
