@@ -10,6 +10,8 @@ cp -a "$core" "$work/Xray-core"
 chmod -R u+w "$work/Xray-core"
 python3 "$root/ci/patch-tun.py" "$work/Xray-core/proxy/tun/tun_android.go"
 go mod edit -replace "github.com/xtls/xray-core=$work/Xray-core"
+# Mandatory native timer tests, including the upstream suite and race detector.
+(cd "$work/Xray-core" && go test -race -count=1 -v ./common/signal)
 go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261011034528-197770444867
 go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261011034528-197770444867
 export PATH="$(go env GOPATH)/bin:$PATH"
