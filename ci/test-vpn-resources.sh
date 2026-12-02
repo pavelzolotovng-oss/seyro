@@ -17,7 +17,7 @@ routing_status=0
 adb shell am instrument -w -e class com.seyro.vpn.HotRoutingResourceTest com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/hot-routing-resource-test.txt || routing_status=1
 grep -F 'OK (1 test)' emulator-results/hot-routing-resource-test.txt || routing_status=1
 component_status=0
-for spec in 'TrafficStatsResourceTest:STATS' 'NativeControllerResourceTest#fiftyDnsCycles:DNS' 'NativeControllerResourceTest#fiftyDialerOwnerCycles:DIALER' 'TunNativeResourceTest:TUN' 'ActiveTrafficResourceTest#fiftyHttps:HTTPS' 'ActiveTrafficResourceTest#fiftyDns:DNS_TRAFFIC' 'ActiveTrafficResourceTest#fiftyTcp:TCP_TRAFFIC'; do
+for spec in 'TrafficStatsResourceTest:STATS' 'NativeControllerResourceTest#fiftyDnsCycles:DNS' 'NativeControllerResourceTest#fiftyDialerOwnerCycles:DIALER' 'TunNativeResourceTest:TUN' 'ActiveTrafficResourceTest#fiftyHttps:HTTPS' 'ActiveTrafficResourceTest#fiftyDns:DNS_TRAFFIC' 'ActiveTrafficResourceTest#dnsIdleRegression:DNS_IDLE' 'ActiveTrafficResourceTest#fiftyTcp:TCP_TRAFFIC'; do
   class="${spec%:*}"
   component="${spec#*:}"
   report="emulator-results/component-$component.txt"
@@ -25,6 +25,9 @@ for spec in 'TrafficStatsResourceTest:STATS' 'NativeControllerResourceTest#fifty
   adb shell am instrument -w -e class "com.seyro.vpn.$class" com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee "$report" || component_status=1
   grep -F 'OK (1 test)' "$report" || component_status=1
   test "$(grep -c "SEYRO_COMPONENT,$component,[0-9]*,stop," "$report" || true)" -eq 50 || component_status=1
+  if [ "$component" = DNS_IDLE ]; then
+    test "$(grep -c 'SEYRO_COMPONENT,DNS_IDLE,[0-9]*,idle,' "$report" || true)" -eq 33 || component_status=1
+  fi
 done
 native_status=0
 adb shell am instrument -w -e class com.seyro.vpn.NativeResourceTest com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/native-resource-test.txt || native_status=1
