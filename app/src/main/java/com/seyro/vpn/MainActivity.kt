@@ -364,21 +364,29 @@ class MainActivity : ComponentActivity() {
           else Text("↻", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
          }
         }
-        if (servers.isEmpty()) Text("Нет загруженных серверов")
-        servers.forEach { link ->
-         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-          RadioButton(selected = selected == link, enabled = !permissionPending && (!active && vpnState != "Отключение…" || vpnState in listOf("Подключено", "VPN: нет ответа")), onClick = {
-           if (selected != link) {
-            if (active) startSelectedVpn(switching = true, requestedLink = link) else store.select(link)
-           }
-          })
-          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-           Text(ServerStore.label(link))
-           val delay = serverChecks[link]
-           val checked = serverChecks.containsKey(link)
-           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (!checked) { if (checkingServers) "Проверка…" else "Не проверен" } else if (delay != null) "● Доступен" else "● Недоступен", style = MaterialTheme.typography.labelSmall, color = if (!checked) MaterialTheme.colorScheme.onSurfaceVariant else if (delay != null) Color(0xFF20B980) else MaterialTheme.colorScheme.error)
-            Text(delay?.let { "$it мс" } ?: "—", style = MaterialTheme.typography.labelMedium)
+        OutlinedCard(
+         modifier = Modifier.fillMaxWidth(),
+         shape = RoundedCornerShape(12.dp),
+         colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          if (servers.isEmpty()) Text("Нет загруженных серверов")
+          servers.forEach { link ->
+           Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = selected == link, enabled = !permissionPending && (!active && vpnState != "Отключение…" || vpnState in listOf("Подключено", "VPN: нет ответа")), onClick = {
+             if (selected != link) {
+              if (active) startSelectedVpn(switching = true, requestedLink = link) else store.select(link)
+             }
+            })
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+             Text(ServerStore.label(link))
+             val delay = serverChecks[link]
+             val checked = serverChecks.containsKey(link)
+             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+              Text(if (!checked) { if (checkingServers) "Проверка…" else "Не проверен" } else if (delay != null) "● Доступен" else "● Недоступен", style = MaterialTheme.typography.labelSmall, color = if (!checked) MaterialTheme.colorScheme.onSurfaceVariant else if (delay != null) Color(0xFF20B980) else MaterialTheme.colorScheme.error)
+              Text(delay?.let { "$it мс" } ?: "—", style = MaterialTheme.typography.labelMedium)
+             }
+            }
            }
           }
          }
