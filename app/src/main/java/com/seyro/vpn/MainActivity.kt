@@ -337,7 +337,24 @@ class MainActivity : ComponentActivity() {
            Text("Отклик через VPN: " + (if (vpnState == "Подключено") latencyMs?.let { "$it мс" } ?: "—" else "—"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
            IconButton(onClick = { responseInfo = true }) { Text("ⓘ", style = MaterialTheme.typography.titleMedium) }
           }
-          if (responseInfo) AlertDialog(onDismissRequest = { responseInfo = false }, title = { Text("Отклик через VPN") }, text = { Text("Время получения HTTPS-ответа от внешнего ресурса через VPN с учётом DNS и установки соединения. Чем меньше значение, тем быстрее отклик соединения.") }, confirmButton = { TextButton(onClick = { responseInfo = false }) { Text("Понятно") } })
+          if (responseInfo) androidx.compose.ui.window.Dialog(onDismissRequest = { responseInfo = false }) {
+           OutlinedCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+           ) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              Text("ⓘ", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineSmall)
+              Text("Отклик через VPN", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge)
+             }
+             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+             Text("Время получения HTTPS-ответа от внешнего ресурса через VPN с учётом DNS и установки соединения. Чем меньше значение, тем быстрее отклик соединения.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+             Button(onClick = { responseInfo = false }, modifier = Modifier.fillMaxWidth()) { Text("Понятно") }
+            }
+           }
+          }
          }
         }
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
