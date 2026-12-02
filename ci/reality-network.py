@@ -50,8 +50,10 @@ def socks(p, target):
         s.sendall(b"\x05\x01\x00\x01\x7f\x00\x00\x01"+struct.pack("!H",target))
         h=exact(s,4)
         if h[1]: raise OSError("SOCKS failure "+str(h[1]))
-        assert h[3]==1
-        exact(s,6)
+        if h[3] == 1: exact(s,6)
+        elif h[3] == 4: exact(s,18)
+        elif h[3] == 3: exact(s,exact(s,1)[0]+2)
+        else: raise AssertionError("Invalid SOCKS address type")
         return s
     except BaseException:
         s.close()
@@ -87,9 +89,25 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
     direct_port=direct.server_address[1]
     subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=fixture.test","-keyout",str(root/"key"),"-out",str(root/"cert")],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     tls=port()
-    target=subprocess.Popen(["openssl","s_server","-accept",f"127.0.0.1:{tls}","-cert",str(root/"cert"),"-key",str(root/"key"),"-tls1_3","-alpn","h2,http/1.1","-www","-quiet"],stdin=subprocess.DEVNULL)
-    stack.callback(stop,target)
-    wait_port(tls,target)
+    # A concurrent TLS target avoids a serial openssl s_server blocking
+    # a real handshake behind the Reality listener readiness probe.
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    ctx.load_cert_chain(str(root/"cert"),str(root/"key"))
+    ctx.set_alpn_protocols(["h2","http/1.1"])
+    class TLS(socketserver.BaseRequestHandler):
+        def handle(self):
+            self.request.settimeout(5)
+            try:
+                with ctx.wrap_socket(self.request,server_side=True) as conn:
+                    conn.recv(4096)
+            except (OSError, ssl.SSLError):
+                pass
+    class ThreadedTLS(socketserver.ThreadingTCPServer):
+        daemon_threads = True
+    target = stack.enter_context(ThreadedTLS(("127.0.0.1",tls),TLS))
+    threading.Thread(target=target.serve_forever,daemon=True).start()
+    stack.callback(target.shutdown)
     # Generate raw X25519 keys using OpenSSL; DER ends with the 32-byte key.
     import base64
     priv=subprocess.check_output(["openssl","genpkey","-algorithm","X25519","-outform","DER"])
@@ -99,7 +117,7 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
     ports={t:port() for t in ("tcp","xhttp")}
     local=port()
     def stream(t,server):
-        reality={"target":f"127.0.0.1:{tls}","serverNames":["fixture.test"],"privateKey":enc(priv),"shortIds":["abcd"]} if server else {"serverName":"fixture.test","fingerprint":"chrome","publicKey":enc(pub),"shortId":"abcd","spiderX":"/"}
+        reality={"show":True,"target":f"127.0.0.1:{tls}","serverNames":["fixture.test"],"privateKey":enc(priv),"shortIds":["abcd"]} if server else {"show":True,"serverName":"fixture.test","fingerprint":"chrome","publicKey":enc(pub),"shortId":"abcd","spiderX":"/"}
         result={"network":t,"security":"reality","realitySettings":reality}
         if t=="xhttp": result["xhttpSettings"]={"path":"/fixture/","mode":"auto"}
         return result
