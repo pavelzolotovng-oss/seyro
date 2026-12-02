@@ -26,11 +26,14 @@ class ActiveTrafficResourceTest {
   val config = """{"log":{"loglevel":"warning"},"inbounds":[{"tag":"tun","protocol":"tun","settings":{"name":"seyro","MTU":1500}}],"outbounds":[{"tag":"proxy","protocol":"freedom"},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[]}}"""
   val samples = mutableListOf<Int>()
   val baseline = ResourceSnapshots.sockets()
+  android.system.Os.setenv("SEYRO_UDP_TRACE", "1", true)
   try {
    context.startForegroundService(Intent(context,SeyroVpnService::class.java).setAction(SeyroVpnService.START)
     .putExtra(SeyroVpnService.CONFIG,config).putExtra(SeyroVpnService.MTU,1500).putExtra(SeyroVpnService.RECONNECT,false))
    await { SeyroVpnService.state.value == "Подключено" && XrayEngine.running() }
-   val activeBaseline = ResourceSnapshots.sockets().values.toSet()
+   val active = ResourceSnapshots.sockets()
+   ResourceSnapshots.details(component,0,"active_baseline",active)
+   val activeBaseline = active.values.toSet()
    repeat(50) { index ->
     val network = checkNotNull(manager.activeNetwork)
     assertTrue(manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true)
@@ -51,6 +54,7 @@ class ActiveTrafficResourceTest {
     val remaining = ResourceSnapshots.sockets()
     ResourceSnapshots.details(component,0,"idle_end",remaining)
     val retained = remaining.values.toSet().intersect(peak.values.toSet() - activeBaseline)
+    ResourceSnapshots.details(component,0,"retained_owner",remaining.filterValues { it in retained })
     assertTrue("Retained burst sockets after 330 seconds: $retained", retained.isEmpty())
     assertTrue(TunnelProbe.check(context))
    }
@@ -62,6 +66,7 @@ class ActiveTrafficResourceTest {
    val stopped = ResourceSnapshots.sockets()
    ResourceSnapshots.report(component,0,"core_stopped",stopped)
    ResourceSnapshots.details(component,0,"core_stopped",stopped)
+   android.system.Os.unsetenv("SEYRO_UDP_TRACE")
   }
   if (!idleRegression) ResourceSnapshots.verify(samples)
   else assertEquals(50, samples.size)
