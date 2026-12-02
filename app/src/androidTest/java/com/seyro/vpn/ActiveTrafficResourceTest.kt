@@ -21,7 +21,7 @@ class ActiveTrafficResourceTest {
   }
   fail("VPN lifecycle timeout")
  }
- private fun exercise(component: String, action: (android.net.Network) -> Unit) {
+ private fun exercise(component: String, idleRegression: Boolean = false, action: (android.net.Network) -> Unit) {
   assertNull(VpnService.prepare(context))
   val config = """{"log":{"loglevel":"warning"},"inbounds":[{"tag":"tun","protocol":"tun","settings":{"name":"seyro","MTU":1500}}],"outbounds":[{"tag":"proxy","protocol":"freedom"},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[]}}"""
   val samples = mutableListOf<Int>()
@@ -30,6 +30,7 @@ class ActiveTrafficResourceTest {
    context.startForegroundService(Intent(context,SeyroVpnService::class.java).setAction(SeyroVpnService.START)
     .putExtra(SeyroVpnService.CONFIG,config).putExtra(SeyroVpnService.MTU,1500).putExtra(SeyroVpnService.RECONNECT,false))
    await { SeyroVpnService.state.value == "Подключено" && XrayEngine.running() }
+   val activeBaseline = ResourceSnapshots.sockets().values.toSet()
    repeat(50) { index ->
     val network = checkNotNull(manager.activeNetwork)
     assertTrue(manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true)
@@ -37,6 +38,21 @@ class ActiveTrafficResourceTest {
     action(network)
     ResourceSnapshots.report(component,index,"traffic",ResourceSnapshots.sockets())
     ResourceSnapshots.finish(component,index,before,samples)
+   }
+   if (idleRegression) {
+    val peak = ResourceSnapshots.sockets()
+    ResourceSnapshots.details(component,0,"idle_begin",peak)
+    repeat(33) { minute ->
+     SystemClock.sleep(10000)
+     assertTrue(XrayEngine.running())
+     assertEquals("Подключено", SeyroVpnService.state.value)
+     ResourceSnapshots.report(component,minute,"idle",ResourceSnapshots.sockets())
+    }
+    val remaining = ResourceSnapshots.sockets()
+    ResourceSnapshots.details(component,0,"idle_end",remaining)
+    val retained = remaining.values.toSet().intersect(peak.values.toSet() - activeBaseline)
+    assertTrue("Retained burst sockets after 330 seconds: $retained", retained.isEmpty())
+    assertTrue(TunnelProbe.check(context))
    }
   } finally {
    context.startService(Intent(context,SeyroVpnService::class.java).setAction(SeyroVpnService.STOP))
@@ -47,10 +63,13 @@ class ActiveTrafficResourceTest {
    ResourceSnapshots.report(component,0,"core_stopped",stopped)
    ResourceSnapshots.details(component,0,"core_stopped",stopped)
   }
-  ResourceSnapshots.verify(samples)
+  if (!idleRegression) ResourceSnapshots.verify(samples)
+  else assertEquals(50, samples.size)
  }
  @Test fun fiftyHttps() = exercise("HTTPS") { assertTrue(TunnelProbe.check(context)) }
- @Test fun fiftyDns() = exercise("DNS_TRAFFIC") { network ->
+ @Test fun fiftyDns() = exercise("DNS_TRAFFIC") { dnsQuery(it) }
+ @Test fun dnsIdleRegression() = exercise("DNS_IDLE", true) { dnsQuery(it) }
+ private fun dnsQuery(network: android.net.Network) {
   // Send a real DNS wire query rather than using Android's resolver cache.
   val id = java.security.SecureRandom().nextInt(65536)
   val query = java.io.ByteArrayOutputStream()
