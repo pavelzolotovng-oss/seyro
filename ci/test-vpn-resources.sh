@@ -51,3 +51,6 @@ test "$native_status" -eq 0
 test "$routing_status" -eq 0
 
 test "$component_status" -eq 0
+
+# Additional mandatory Android wire recovery gate; all previous gates remain intact.
+bash ci/test-android-reality.sh
