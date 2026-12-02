@@ -31,6 +31,7 @@ def exact(s, n):
 
 class Echo(socketserver.BaseRequestHandler):
     def handle(self):
+        assert exact(self.request,4) == b"PING"
         self.request.sendall(self.client_address[0].encode()+b"\n")
 
 class DNS(socketserver.BaseRequestHandler):
@@ -86,7 +87,7 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
     direct_port=direct.server_address[1]
     subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=fixture.test","-keyout",str(root/"key"),"-out",str(root/"cert")],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     tls=port()
-    target=subprocess.Popen(["openssl","s_server","-accept",f"127.0.0.1:{tls}","-cert",str(root/"cert"),"-key",str(root/"key"),"-tls1_3","-alpn","h2","-quiet"],stdin=subprocess.DEVNULL)
+    target=subprocess.Popen(["openssl","s_server","-accept",f"127.0.0.1:{tls}","-cert",str(root/"cert"),"-key",str(root/"key"),"-tls1_3","-alpn","h2,http/1.1","-www","-quiet"],stdin=subprocess.DEVNULL)
     stack.callback(stop,target)
     wait_port(tls,target)
     # Generate raw X25519 keys using OpenSSL; DER ends with the 32-byte key.
@@ -104,6 +105,7 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
         return result
     def launch(name,cfg,p):
         file=root/(name+".json")
+        cfg["log"] = {"loglevel":"debug"}
         file.write_text(json.dumps(cfg))
         proc=subprocess.Popen([binary,"run","-c",str(file)])
         stack.callback(stop,proc)
@@ -118,8 +120,12 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
         if t=="tcp": account["flow"]="xtls-rprx-vision"
         return launch("client",{"inbounds":[{"listen":"127.0.0.1","port":local,"protocol":"socks","settings":{"auth":"noauth"}}],"outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"127.0.0.1","port":ports[t],"users":[account]}]},"streamSettings":stream(t,False)},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[{"type":"field","port":str(direct_port),"outboundTag":"direct"}]}},local)
     def verify():
-        with socks(local,echo) as s: assert exact(s,10)==b"127.0.0.2\n"
-        with socks(local,direct_port) as s: assert exact(s,10)==b"127.0.0.1\n"
+        with socks(local,echo) as s:
+            s.sendall(b"PING")
+            assert exact(s,10)==b"127.0.0.2\n"
+        with socks(local,direct_port) as s:
+            s.sendall(b"PING")
+            assert exact(s,10)==b"127.0.0.1\n"
         with socks(local,dns) as s:
             q=b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x04test\x05local\x00\x00\x01\x00\x01"
             s.sendall(struct.pack("!H",len(q))+q)
@@ -127,12 +133,15 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
             assert a[:4]==b"\x12\x34\x81\x80" and a[-4:]==b"\x7f\x00\x00\x01"
     def broken():
         try:
-            with socks(local,echo) as s: exact(s,10)
+            with socks(local,echo) as s:
+                s.sendall(b"PING")
+                exact(s,10)
         except (OSError,EOFError): return
         raise AssertionError("traffic survived disabled transport")
     tcp=server("tcp")
     http=server("xhttp")
     c=client("tcp")
+    print("Verify active transport", flush=True)
     verify()
     stop(tcp)
     broken()
