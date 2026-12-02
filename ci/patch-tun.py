@@ -79,3 +79,19 @@ h = h.replace(old, old + """
     }
 """)
 freedom.write_text(h)
+
+
+# Also unblock UDP reads when the Freedom inactivity timer cancels its own context.
+h = freedom.read_text()
+old = "if newCtx != nil {\n\t\tctx = newCtx\n\t}\n\n\tif err := task.Run"
+assert h.count(old) == 1
+h = h.replace(old, """if newCtx != nil {
+        ctx = newCtx
+    }
+    if destination.Network == net.Network_UDP {
+        stopIdleClose := context.AfterFunc(ctx, func() { _ = conn.Close() })
+        defer stopIdleClose()
+    }
+
+    if err := task.Run""")
+freedom.write_text(h)
