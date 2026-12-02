@@ -218,3 +218,77 @@ func TestSeyroActivityConcurrentFinish(t *testing.T) {
     }
 }
 """)
+
+# Android-only diagnostics: preserve PacketConnWrapper and wrap its owned
+# PacketConn, not raw descriptors. No extra FD or background registry.
+dialer = p.parent.parent.parent / "transport" / "internet" / "system_dialer.go"
+h = dialer.read_text()
+old = "PacketConn: packetConn,"
+assert h.count(old) == 1
+h = h.replace(old, "PacketConn: seyroTracePacketConn(packetConn, destAddr.String()),")
+dialer.write_text(h)
+dialer.with_name("seyro_udp_trace.go").write_text("""package internet
+
+import (
+    "net"
+    "os"
+    "fmt"
+    "sync/atomic"
+    "syscall"
+    "time"
+    "log"
+)
+
+type seyroPacketTrace struct {
+    net.PacketConn
+    id string
+    dest string
+    last atomic.Int64
+}
+func (s *seyroPacketTrace) event(event string) {
+    log.Printf("SEYRO_UDP_LIFECYCLE inode=%s dest=%q event=%s now_ns=%d last_ns=%d", s.id, s.dest, event, time.Now().UnixNano(), s.last.Load())
+}
+func seyroTracePacketConn(c net.PacketConn, dest string) net.PacketConn {
+    if os.Getenv("SEYRO_UDP_TRACE") != "1" { return c }
+    id := "unknown"
+    if raw, ok := c.(syscall.Conn); ok {
+        if rc, err := raw.SyscallConn(); err == nil {
+            _ = rc.Control(func(fd uintptr) {
+                if name, err := os.Readlink(fmt.Sprintf("/proc/self/fd/%d", fd)); err == nil { id = name }
+            })
+        }
+    }
+    s := &seyroPacketTrace{PacketConn:c, id:id, dest:dest}
+    s.last.Store(time.Now().UnixNano())
+    s.event("create")
+    return s
+}
+func (s *seyroPacketTrace) ReadFrom(b []byte) (int, net.Addr, error) {
+    n, addr, err := s.PacketConn.ReadFrom(b)
+    if err == nil { s.last.Store(time.Now().UnixNano()); s.event("read") }
+    return n, addr, err
+}
+func (s *seyroPacketTrace) WriteTo(b []byte, addr net.Addr) (int,error) {
+    n, err := s.PacketConn.WriteTo(b,addr)
+    if err == nil { s.last.Store(time.Now().UnixNano()); s.event("write") }
+    return n,err
+}
+func (s *seyroPacketTrace) Close() error {
+    err := s.PacketConn.Close()
+    if err == nil { s.event("close") } else { s.event("close_error") }
+    return err
+}
+func (s *seyroPacketTrace) SeyroEvent(event string) { s.event(event) }
+""")
+h = freedom.read_text()
+h = h.replace("func() { _ = conn.Close() }", 'func() { seyroFreedomEvent(conn, "cancel"); _ = conn.Close() }')
+h = h.replace("defer conn.Close()", 'defer conn.Close()\n    seyroFreedomEvent(conn, "freedom_owner")')
+h += """
+func seyroFreedomEvent(conn net.Conn, event string) {
+    if c, ok := conn.(*stat.CounterConnection); ok { conn = c.Connection }
+    if c, ok := conn.(*net.PacketConnWrapper); ok {
+        if trace, ok := c.PacketConn.(interface { SeyroEvent(string) }); ok { trace.SeyroEvent(event) }
+    }
+}
+"""
+freedom.write_text(h)
