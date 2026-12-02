@@ -134,14 +134,17 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
         stack.callback(stop,proc)
         wait_port(p,proc)
         return proc
+    def fixture_freedom(*allowed_ports):
+        # Permit only the exact loopback endpoints owned by this CI fixture.
+        return {"finalRules":[{"action":"allow","network":"tcp","ip":["127.0.0.1/32"],"port":",".join(map(str,allowed_ports))}]}
     def server(t):
         account={"id":user}
         if t=="tcp": account["flow"]="xtls-rprx-vision"
-        return launch("server-"+t,{"inbounds":[{"listen":"127.0.0.1","port":ports[t],"protocol":"vless","settings":{"clients":[account],"decryption":"none"},"streamSettings":stream(t,True)}],"outbounds":[{"protocol":"freedom","sendThrough":"127.0.0.2"}]},ports[t])
+        return launch("server-"+t,{"inbounds":[{"listen":"127.0.0.1","port":ports[t],"protocol":"vless","settings":{"clients":[account],"decryption":"none"},"streamSettings":stream(t,True)}],"outbounds":[{"protocol":"freedom","sendThrough":"127.0.0.2","settings":fixture_freedom(echo,dns)}]},ports[t])
     def client(t):
         account={"id":user,"encryption":"none"}
         if t=="tcp": account["flow"]="xtls-rprx-vision"
-        return launch("client",{"inbounds":[{"listen":"127.0.0.1","port":local,"protocol":"socks","settings":{"auth":"noauth"}}],"outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"127.0.0.1","port":ports[t],"users":[account]}]},"streamSettings":stream(t,False)},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[{"type":"field","port":str(direct_port),"outboundTag":"direct"}]}},local)
+        return launch("client",{"inbounds":[{"listen":"127.0.0.1","port":local,"protocol":"socks","settings":{"auth":"noauth"}}],"outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"127.0.0.1","port":ports[t],"users":[account]}]},"streamSettings":stream(t,False)},{"tag":"direct","protocol":"freedom","settings":fixture_freedom(direct_port)}],"routing":{"rules":[{"type":"field","port":str(direct_port),"outboundTag":"direct"}]}},local)
     def verify():
         print("Checking proxied echo", flush=True)
         with socks(local,echo) as s:
