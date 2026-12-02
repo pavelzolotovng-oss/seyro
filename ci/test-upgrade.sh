@@ -39,6 +39,8 @@ adb shell am instrument -w -e class com.seyro.vpn.LocalGrpcTest "$runner" | tee 
 grep -F 'OK (1 test)' emulator-results/local-grpc.txt
 adb shell am instrument -w -e class com.seyro.vpn.TransportSelectorTest "$runner" | tee emulator-results/transport-selector.txt
 grep -F 'OK (4 tests)' emulator-results/transport-selector.txt
+adb shell am instrument -w -e class com.seyro.vpn.TransportRecoveryTest "$runner" | tee emulator-results/transport-recovery.txt
+grep -F 'OK (3 tests)' emulator-results/transport-recovery.txt
 if adb install -r baseline.apk > emulator-results/downgrade.txt 2>&1; then
   echo "Unexpected downgrade success"
   exit 1
