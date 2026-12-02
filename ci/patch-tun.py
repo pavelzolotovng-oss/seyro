@@ -292,3 +292,16 @@ func seyroFreedomEvent(conn net.Conn, event string) {
 }
 """
 freedom.write_text(h)
+
+# All Freedom exit paths share one close operation, even with tracing disabled.
+h = freedom.read_text()
+old = 'defer conn.Close()'
+assert h.count(old) == 1
+if '"sync"' not in h:
+    h = h.replace('import (', 'import (\n "sync"', 1)
+h = h.replace(old, '''closeOwned := sync.OnceValue(func() error { return conn.Close() })
+    defer closeOwned()''')
+old = 'seyroFreedomEvent(conn, "cancel"); _ = conn.Close()'
+assert h.count(old) == 2
+h = h.replace(old, 'seyroFreedomEvent(conn, "cancel"); _ = closeOwned()')
+freedom.write_text(h)
