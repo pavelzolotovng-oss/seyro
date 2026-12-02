@@ -16,7 +16,6 @@ class UpdateUiTest {
         val expected = InstrumentationRegistry.getArguments().getString("expectedCode")!!
         val launch = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
         launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(launch)
         fun click(label: String, timeout: Long = 30000) {
             val item = device.wait(Until.findObject(By.text(label).enabled(true)), timeout)
             assertNotNull("Missing button: $label", item)
@@ -24,8 +23,22 @@ class UpdateUiTest {
         }
         device.wakeUp()
         device.executeShellCommand("wm dismiss-keyguard")
+        // The emulator launcher can show an ANR dialog over an otherwise resumed app.
+        // Recover only the confirmed launcher dialog, never a SEYRO or installer ANR.
+        val visible = By.pkg(context.packageName).depth(0)
+        val deadlineLaunch = android.os.SystemClock.elapsedRealtime() + 60000
         context.startActivity(launch)
-        assertTrue("SEYRO activity not visible", device.wait(Until.hasObject(By.pkg(context.packageName).depth(0)), 60000))
+        while (!device.hasObject(visible) && android.os.SystemClock.elapsedRealtime() < deadlineLaunch) {
+            val launcherAnr = device.findObject(By.pkg("android").textContains("Pixel Launcher isn't responding"))
+            if (launcherAnr != null) {
+                val close = device.findObject(By.pkg("android").text("Close app"))
+                assertNotNull("Launcher ANR cannot be dismissed", close)
+                close.click()
+                device.executeShellCommand("am start -W -n " + requireNotNull(launch.component).flattenToString())
+            }
+            android.os.SystemClock.sleep(250)
+        }
+        assertTrue("SEYRO activity not visible", device.hasObject(visible))
         val settings = device.wait(Until.findObject(By.text("Настройки")), 60000)
         if (settings != null) {
             settings.click()
