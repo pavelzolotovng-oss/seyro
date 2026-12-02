@@ -129,7 +129,7 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
         return result
     def launch(name,cfg,p):
         file=root/(name+".json")
-        cfg["log"] = {"loglevel":"debug"}
+        cfg["log"] = {"loglevel":"debug","access":str(manifest.parent/(name+".access"))}
         file.write_text(json.dumps(cfg))
         proc=subprocess.Popen([binary,"run","-c",str(file)])
         stack.callback(stop,proc)
@@ -149,7 +149,8 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
         return {"log":{"loglevel":"warning"},"inbounds":[{"tag":"tun","protocol":"tun","settings":{"name":"seyro","MTU":1500}}],"outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"10.0.2.2","port":ports[t],"users":[account]}]},"streamSettings":stream(t,False)},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[]}}
     processes={t:server(t) for t in ports}
     # A host-only control channel is driven by the CI runner, not the VPN app.
-    manifest.write_text(json.dumps({"tcp":android_config("tcp"),"xhttp":android_config("xhttp")}))
+    manifest.with_suffix(".tmp").write_text(json.dumps({"tcp":android_config("tcp"),"xhttp":android_config("xhttp")}))
+    manifest.with_suffix(".tmp").replace(manifest)
     import signal
     signal.signal(signal.SIGTERM,lambda *_:sys.exit(0))
     while True:
