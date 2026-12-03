@@ -48,6 +48,20 @@ class AndroidRealityRecoveryTest {
             await("Automatic TCP recovery") { connected() }
             assertTrue("Recovered TCP HTTPS", TunnelProbe.check(context))
             report("TCP_RECOVERED")
+            if (InstrumentationRegistry.getArguments().getString("networkStress") == "true") {
+                val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+                fun underlying(transport: Int) = cm.allNetworks.any { n ->
+                    cm.getNetworkCapabilities(n)?.let { it.hasTransport(transport) && it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) } == true
+                }
+                report("NETWORK_SWITCH_READY")
+                await("Wi-Fi removed") { !underlying(android.net.NetworkCapabilities.TRANSPORT_WIFI) }
+                await("Cellular available") { underlying(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) }
+                await("Cellular VPN traffic") { connected() && TunnelProbe.check(context) }
+                report("CELLULAR_RECOVERED")
+                await("Wi-Fi restored") { underlying(android.net.NetworkCapabilities.TRANSPORT_WIFI) }
+                await("Wi-Fi VPN traffic") { connected() && TunnelProbe.check(context) }
+                report("WIFI_RECOVERED")
+            }
         } finally {
             context.startService(Intent(context, SeyroVpnService::class.java).setAction(SeyroVpnService.STOP))
             await("STOP", 45000) { SeyroVpnService.state.value == "Не подключено" && !XrayEngine.running() }
