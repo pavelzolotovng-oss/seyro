@@ -101,7 +101,14 @@ class ActiveTrafficResourceTest {
    val bytes = query.toByteArray()
    socket.send(java.net.DatagramPacket(bytes,bytes.size))
    val response = java.net.DatagramPacket(ByteArray(4096),4096)
-   socket.receive(response)
+   android.util.Log.i("SEYRO_DNS_TRACE", "send id=$id local=${socket.localPort} remote=${socket.remoteSocketAddress} network=$network")
+   try {
+    socket.receive(response)
+   } catch (e: java.net.SocketTimeoutException) {
+    android.util.Log.e("SEYRO_DNS_TRACE", "timeout id=$id local=${socket.localPort} remote=${socket.remoteSocketAddress} network=$network", e)
+    throw e
+   }
+   android.util.Log.i("SEYRO_DNS_TRACE", "receive id=$id bytes=${response.length} source=${response.socketAddress}")
    assertTrue(response.length >= 12)
    val input = java.io.DataInputStream(java.io.ByteArrayInputStream(response.data,0,response.length))
    assertEquals(id,input.readUnsignedShort())
