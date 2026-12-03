@@ -39,6 +39,10 @@ class AndroidRealityRecoveryTest {
     }
     @Test fun automaticTransportRecovery() {
         assertNull(VpnService.prepare(context))
+        Runtime.getRuntime().gc()
+        SystemClock.sleep(1000)
+        val idleBaseline = resources()
+        report("IDLE_BASELINE,$idleBaseline")
         try {
             context.startForegroundService(Intent(context, SeyroVpnService::class.java)
                 .setAction(SeyroVpnService.START)
@@ -110,6 +114,17 @@ class AndroidRealityRecoveryTest {
             await("STOP", 45000) { SeyroVpnService.state.value == "Не подключено" && !XrayEngine.running() }
         }
         assertEquals("TUN retained after STOP", 0L, resources()[1])
+        val stopped = mutableListOf<List<Long>>()
+        repeat(5) {
+            Runtime.getRuntime().gc()
+            SystemClock.sleep(2000)
+            val current = resources()
+            stopped.add(current)
+            report("STOP_SAMPLE,$it,$current")
+            assertEquals("TUN retained after STOP", 0L, current[1])
+        }
+        val limits = listOf(8L, 0L, 8L, 8192L, 16384L, 32768L)
+        for (i in limits.indices) assertTrue("Post-STOP resource growth metric $i: baseline=$idleBaseline stopped=$stopped", stopped.takeLast(3).maxOf { it[i] } <= idleBaseline[i] + limits[i])
         report("STOPPED")
     }
 }
