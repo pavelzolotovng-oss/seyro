@@ -68,8 +68,22 @@ control() {
 restore_wifi() {
   local label="$1"
   adb shell svc wifi enable
-  adb shell cmd wifi connect-network VirtWifi open
-  adb shell cmd wifi status > "$dir/wifi-$label.txt"
+  # Wi-Fi enable is asynchronous; wait for the radio before associating.
+  local ready=0
+  for attempt in $(seq 1 30); do
+    adb shell cmd wifi status > "$dir/wifi-$label.txt"
+    if grep -q 'Wifi is enabled' "$dir/wifi-$label.txt"; then ready=1; break; fi
+    sleep 1
+  done
+  test "$ready" = 1
+  adb shell cmd wifi connect-network AndroidWifi open | tee "$dir/wifi-connect-$label.txt"
+  ready=0
+  for attempt in $(seq 1 60); do
+    adb shell cmd wifi status > "$dir/wifi-$label.txt"
+    if grep -q 'Supplicant state: COMPLETED' "$dir/wifi-$label.txt" && grep -q 'AndroidWifi' "$dir/wifi-$label.txt"; then ready=1; break; fi
+    sleep 1
+  done
+  test "$ready" = 1
 }
 stage TCP_CONNECTED
 grep -E 'accepted .*:443' "$dir/server-tcp.access"
