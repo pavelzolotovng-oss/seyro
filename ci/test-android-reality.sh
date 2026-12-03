@@ -10,6 +10,8 @@ fixture=$!
 test_pid=
 cleanup() {
   if [ -n "$test_pid" ]; then kill "$test_pid" 2>/dev/null || true; fi
+  adb shell svc wifi enable || true
+  adb shell svc data enable || true
   kill "$fixture" 2>/dev/null || true
   wait "$fixture" 2>/dev/null || true
   rm -f "$manifest" "$dir/manifest.command" "$dir/manifest.ack"
@@ -25,7 +27,9 @@ tcp=$(python3 -c 'import json,base64,sys; print(base64.b64encode(json.dumps(json
 xhttp=$(python3 -c 'import json,base64,sys; print(base64.b64encode(json.dumps(json.load(open(sys.argv[1]))["xhttp"]).encode()).decode())' "$manifest")
 adb shell appops set --user 0 com.seyro.vpn ACTIVATE_VPN allow
 adb shell am start -W -n com.seyro.vpn/.MainActivity
-adb shell am instrument -w -e class com.seyro.vpn.AndroidRealityRecoveryTest -e tcp "$tcp" -e xhttp "$xhttp" com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner > "$report" 2>&1 &
+adb shell svc wifi enable
+adb shell svc data enable
+adb shell am instrument -w -e networkStress true -e class com.seyro.vpn.AndroidRealityRecoveryTest -e tcp "$tcp" -e xhttp "$xhttp" com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner > "$report" 2>&1 &
 test_pid=$!
 stage() {
   for i in $(seq 1 210); do
@@ -60,6 +64,17 @@ control 'stop xhttp'
 stage TCP_RECOVERED
 after=$(grep -Ec 'accepted .*:443' "$dir/server-tcp.access" || true)
 test "$after" -gt "$before"
+stage NETWORK_SWITCH_READY
+adb shell svc wifi disable
+stage CELLULAR_RECOVERED
+adb shell svc wifi enable
+stage WIFI_RECOVERED
+adb shell svc wifi disable
+adb shell svc data disable
+stage OFFLINE_CONFIRMED
+adb shell svc wifi enable
+adb shell svc data enable
+stage NETWORK_RECOVERED
 stage STOPPED
 wait "$test_pid"
 test_pid=
