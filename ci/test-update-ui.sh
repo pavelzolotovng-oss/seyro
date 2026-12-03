@@ -55,6 +55,18 @@ done
 test "$installer_gone" = 1
 # Package replacement broadcasts can still force-stop the app after the
 # version becomes visible. Drain the system broadcast queue before relaunch.
+# Version visibility does not imply the package replacement transaction is finished.
+# API 35 exposes frozen packages in dumpsys package.
+unfrozen=0
+for attempt in $(seq 1 60); do
+  adb shell dumpsys package frozen > emulator-results/relaunch-frozen.txt
+  if grep -qi 'frozen packages' emulator-results/relaunch-frozen.txt && ! grep -Fq 'com.seyro.vpn' emulator-results/relaunch-frozen.txt; then
+    unfrozen=1
+    break
+  fi
+  sleep 1
+done
+test "$unfrozen" = 1
 adb shell am wait-for-broadcast-idle | tee emulator-results/relaunch-broadcast-idle.txt
 adb shell am force-stop com.seyro.vpn
 adb shell am start -W -n com.seyro.vpn/.MainActivity | tee emulator-results/relaunch.txt
