@@ -29,6 +29,14 @@ class AndroidRealityRecoveryTest {
         fail("$label: phase=${SeyroVpnService.state.value}")
     }
     private fun connected() = SeyroVpnService.state.value == "Подключено" && XrayEngine.running()
+    private fun resources(): List<Long> {
+        val files = checkNotNull(java.io.File("/proc/self/fd").listFiles())
+        val tun = files.count { runCatching { android.system.Os.readlink(it.path).substringAfterLast('/') == "tun" }.getOrDefault(false) }
+        val rt = Runtime.getRuntime()
+        val mem = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+        return listOf(files.size.toLong(), tun.toLong(), checkNotNull(java.io.File("/proc/self/task").list()).size.toLong(),
+            (rt.totalMemory() - rt.freeMemory()) / 1024, android.os.Debug.getNativeHeapAllocatedSize() / 1024, mem.totalPss.toLong())
+    }
     @Test fun automaticTransportRecovery() {
         assertNull(VpnService.prepare(context))
         try {
@@ -70,11 +78,38 @@ class AndroidRealityRecoveryTest {
                 await("Network restored") { underlying(android.net.NetworkCapabilities.TRANSPORT_WIFI) }
                 await("VPN after complete outage") { connected() && TunnelProbe.check(context) }
                 report("NETWORK_RECOVERED")
+                for (minutes in listOf(30, 60)) {
+                    val baseline = resources()
+                    val start = SystemClock.elapsedRealtime()
+                    val samples = mutableListOf<List<Long>>()
+                    var probes = 0
+                    while (SystemClock.elapsedRealtime() - start < minutes * 60000L) {
+                        val tick = SystemClock.elapsedRealtime()
+                        assertTrue("VPN disconnected during soak", connected())
+                        assertTrue("HTTPS failed during soak", TunnelProbe.check(context))
+                        probes++
+                        if (probes % 6 == 1) {
+                            val current = resources()
+                            assertEquals("TUN changed during soak", baseline[1], current[1])
+                            samples.add(current)
+                            report("SOAK_SAMPLE,$minutes,$probes,$current")
+                        }
+                        SystemClock.sleep((5000L - (SystemClock.elapsedRealtime() - tick)).coerceAtLeast(0L))
+                    }
+                    assertTrue("Insufficient HTTPS probes", probes >= minutes * 10)
+                    assertTrue("Insufficient resource samples", samples.size >= minutes)
+                    val warm = samples.take(5)
+                    val tail = samples.takeLast(5)
+                    val limits = listOf(8L, 0L, 8L, 8192L, 16384L, 32768L)
+                    for (i in limits.indices) assertTrue("Resource growth metric $i: $samples", tail.maxOf { it[i] } <= warm.maxOf { it[i] } + limits[i])
+                    report("SOAK_COMPLETE,$minutes,$probes")
+                }
             }
         } finally {
             context.startService(Intent(context, SeyroVpnService::class.java).setAction(SeyroVpnService.STOP))
             await("STOP", 45000) { SeyroVpnService.state.value == "Не подключено" && !XrayEngine.running() }
         }
+        assertEquals("TUN retained after STOP", 0L, resources()[1])
         report("STOPPED")
     }
 }
