@@ -37,12 +37,26 @@ class AndroidRealityRecoveryTest {
         return listOf(files.size.toLong(), tun.toLong(), checkNotNull(java.io.File("/proc/self/task").list()).size.toLong(),
             (rt.totalMemory() - rt.freeMemory()) / 1024, android.os.Debug.getNativeHeapAllocatedSize() / 1024, mem.totalPss.toLong())
     }
+    private fun resourceOwners(stage: String) {
+        val fds = checkNotNull(java.io.File("/proc/self/fd").listFiles())
+        for (fd in fds.sortedBy { it.name.toIntOrNull() ?: -1 }) {
+            val target = runCatching { android.system.Os.readlink(fd.path) }.getOrNull() ?: continue
+            report("FD_OWNER,$stage,${fd.name},$target")
+        }
+        val tasks = checkNotNull(java.io.File("/proc/self/task").listFiles())
+        for (task in tasks.sortedBy { it.name.toIntOrNull() ?: -1 }) {
+            val name = runCatching { java.io.File(task, "comm").readText().trim() }.getOrNull() ?: continue
+            val wait = runCatching { java.io.File(task, "wchan").readText().trim() }.getOrDefault("unavailable")
+            report("THREAD_OWNER,$stage,${task.name},$name,$wait")
+        }
+    }
     @Test fun automaticTransportRecovery() {
         assertNull(VpnService.prepare(context))
         Runtime.getRuntime().gc()
         SystemClock.sleep(1000)
         val idleBaseline = resources()
         report("IDLE_BASELINE,$idleBaseline")
+        resourceOwners("cold_baseline")
         try {
             context.startForegroundService(Intent(context, SeyroVpnService::class.java)
                 .setAction(SeyroVpnService.START)
@@ -52,6 +66,7 @@ class AndroidRealityRecoveryTest {
             await("Initial TCP") { connected() }
             assertTrue("TCP HTTPS", TunnelProbe.check(context))
             report("TCP_CONNECTED")
+            resourceOwners("first_connected")
             await("TCP outage observed") { SeyroVpnService.state.value == "VPN: нет ответа" }
             await("Automatic XHTTP recovery") { connected() }
             assertTrue("XHTTP HTTPS", TunnelProbe.check(context))
@@ -117,6 +132,7 @@ class AndroidRealityRecoveryTest {
                     val limits = listOf(8L, 0L, 8L, 8192L, 16384L, 32768L)
                     for (i in limits.indices) assertTrue("Resource growth metric $i: $samples", tail.maxOf { it[i] } <= warm.maxOf { it[i] } + limits[i])
                     report("SOAK_COMPLETE,$minutes,$probes")
+                    resourceOwners("soak_$minutes")
                 }
             }
         } finally {
@@ -131,6 +147,7 @@ class AndroidRealityRecoveryTest {
             val current = resources()
             stopped.add(current)
             report("STOP_SAMPLE,$it,$current")
+            resourceOwners("stopped_$it")
             assertEquals("TUN retained after STOP", 0L, current[1])
         }
         val limits = listOf(8L, 0L, 8L, 8192L, 16384L, 32768L)
