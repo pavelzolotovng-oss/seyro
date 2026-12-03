@@ -34,6 +34,11 @@ adb shell settings put global airplane_mode_on 0
 adb shell cmd connectivity airplane-mode disable
 adb shell svc wifi enable
 adb shell svc data enable
+# The modem may be registered while no data subscription is active.
+adb shell settings put global mobile_data_always_on 1
+adb shell svc data disable
+adb shell svc data enable
+adb shell dumpsys isub > "$dir/subscriptions.txt"
 adb shell dumpsys connectivity > "$dir/network-before.txt"
 adb shell am instrument -w -e networkStress true -e class com.seyro.vpn.AndroidRealityRecoveryTest -e tcp "$tcp" -e xhttp "$xhttp" com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner > "$report" 2>&1 &
 test_pid=$!
@@ -72,6 +77,7 @@ stage TCP_RECOVERED
 after=$(grep -Ec 'accepted .*:443' "$dir/server-tcp.access" || true)
 test "$after" -gt "$before"
 stage NETWORK_SWITCH_READY
+adb shell dumpsys telephony.registry > "$dir/pre-switch-telephony.txt"
 adb shell svc wifi disable
 adb shell dumpsys telephony.registry > "$dir/cellular-telephony.txt"
 adb shell dumpsys connectivity > "$dir/cellular-connectivity.txt"
