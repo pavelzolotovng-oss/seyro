@@ -53,6 +53,7 @@ class AndroidRealityRecoveryTest {
                 fun underlying(transport: Int) = cm.allNetworks.any { n ->
                     cm.getNetworkCapabilities(n)?.let { it.hasTransport(transport) && it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) } == true
                 }
+                await("Initial Wi-Fi") { underlying(android.net.NetworkCapabilities.TRANSPORT_WIFI) }
                 report("NETWORK_SWITCH_READY")
                 await("Wi-Fi removed") { !underlying(android.net.NetworkCapabilities.TRANSPORT_WIFI) }
                 await("Cellular available") { underlying(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) }
@@ -61,6 +62,14 @@ class AndroidRealityRecoveryTest {
                 await("Wi-Fi restored") { underlying(android.net.NetworkCapabilities.TRANSPORT_WIFI) }
                 await("Wi-Fi VPN traffic") { connected() && TunnelProbe.check(context) }
                 report("WIFI_RECOVERED")
+                await("All networks removed") { cm.allNetworks.none { n ->
+                    cm.getNetworkCapabilities(n)?.let { it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) && !it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) } == true
+                } }
+                assertFalse("HTTPS must fail without underlying network", TunnelProbe.check(context))
+                report("OFFLINE_CONFIRMED")
+                await("Network restored") { underlying(android.net.NetworkCapabilities.TRANSPORT_WIFI) }
+                await("VPN after complete outage") { connected() && TunnelProbe.check(context) }
+                report("NETWORK_RECOVERED")
             }
         } finally {
             context.startService(Intent(context, SeyroVpnService::class.java).setAction(SeyroVpnService.STOP))
