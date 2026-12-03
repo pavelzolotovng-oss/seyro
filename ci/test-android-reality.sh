@@ -11,6 +11,8 @@ test_pid=
 cleanup() {
   if [ -n "$test_pid" ]; then kill "$test_pid" 2>/dev/null || true; fi
   adb shell dumpsys connectivity > "$dir/network-final.txt" || true
+  adb shell dumpsys wifi > "$dir/wifi-final.txt" || true
+  adb shell dumpsys telephony.registry > "$dir/telephony-final.txt" || true
   adb shell svc wifi enable || true
   adb shell svc data enable || true
   kill "$fixture" 2>/dev/null || true
@@ -63,6 +65,12 @@ control() {
   done
   return 1
 }
+restore_wifi() {
+  local label="$1"
+  adb shell svc wifi enable
+  adb shell cmd wifi connect-network VirtWifi open
+  adb shell cmd wifi status > "$dir/wifi-$label.txt"
+}
 stage TCP_CONNECTED
 grep -E 'accepted .*:443' "$dir/server-tcp.access"
 test ! -s "$dir/server-xhttp.access"
@@ -82,7 +90,7 @@ adb shell svc wifi disable
 adb shell dumpsys telephony.registry > "$dir/cellular-telephony.txt"
 adb shell dumpsys connectivity > "$dir/cellular-connectivity.txt"
 stage CELLULAR_RECOVERED
-adb shell svc wifi enable
+restore_wifi initial
 stage WIFI_RECOVERED
 for cycle in 1 2 3; do
   stage "LTE_READY,$cycle"
@@ -92,13 +100,13 @@ for cycle in 1 2 3; do
   adb shell dumpsys telephony.registry > "$dir/lte-$cycle.txt"
   # A speed profile alone does not establish the radio technology.
   grep -E 'getRilDataRadioTechnology=14\(LTE\)' "$dir/lte-$cycle.txt"
-  adb shell svc wifi enable
+  restore_wifi "lte-$cycle"
   stage "LTE_WIFI_RECOVERED,$cycle"
 done
 adb shell svc wifi disable
 adb shell svc data disable
 stage OFFLINE_CONFIRMED
-adb shell svc wifi enable
+restore_wifi outage
 adb shell svc data enable
 stage NETWORK_RECOVERED
 stage SOAK_COMPLETE,30, 1900
