@@ -38,7 +38,8 @@ adb shell dumpsys connectivity > "$dir/network-before.txt"
 adb shell am instrument -w -e networkStress true -e class com.seyro.vpn.AndroidRealityRecoveryTest -e tcp "$tcp" -e xhttp "$xhttp" com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner > "$report" 2>&1 &
 test_pid=$!
 stage() {
-  for i in $(seq 1 210); do
+  local limit="${2:-210}"
+  for i in $(seq 1 "$limit"); do
     grep -Fq "SEYRO_REALITY_STAGE,$1" "$report" && return
     kill -0 "$test_pid" || { cat "$report"; return 1; }
     sleep 1
@@ -83,6 +84,8 @@ stage OFFLINE_CONFIRMED
 adb shell svc wifi enable
 adb shell svc data enable
 stage NETWORK_RECOVERED
+stage SOAK_COMPLETE,30, 1900
+stage SOAK_COMPLETE,60, 3700
 stage STOPPED
 wait "$test_pid"
 test_pid=
