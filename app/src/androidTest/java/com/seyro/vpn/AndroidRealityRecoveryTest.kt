@@ -74,6 +74,16 @@ class AndroidRealityRecoveryTest {
                 await("Wi-Fi restored") { underlying(android.net.NetworkCapabilities.TRANSPORT_WIFI) }
                 await("Wi-Fi VPN traffic") { connected() && TunnelProbe.check(context) }
                 report("WIFI_RECOVERED")
+                for (cycle in 1..3) {
+                    report("LTE_READY,$cycle")
+                    await("LTE cycle $cycle: Wi-Fi removed") { !underlying(android.net.NetworkCapabilities.TRANSPORT_WIFI) }
+                    await("LTE cycle $cycle: cellular available") { underlying(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) }
+                    await("LTE cycle $cycle: VPN traffic") { connected() && TunnelProbe.check(context) }
+                    report("LTE_TRAFFIC,$cycle")
+                    await("LTE cycle $cycle: Wi-Fi restored") { underlying(android.net.NetworkCapabilities.TRANSPORT_WIFI) }
+                    await("LTE cycle $cycle: Wi-Fi VPN traffic") { connected() && TunnelProbe.check(context) }
+                    report("LTE_WIFI_RECOVERED,$cycle")
+                }
                 await("All networks removed") { cm.allNetworks.none { n ->
                     cm.getNetworkCapabilities(n)?.let { it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) && !it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) } == true
                 } }
