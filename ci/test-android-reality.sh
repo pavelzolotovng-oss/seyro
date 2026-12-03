@@ -84,6 +84,17 @@ adb shell dumpsys connectivity > "$dir/cellular-connectivity.txt"
 stage CELLULAR_RECOVERED
 adb shell svc wifi enable
 stage WIFI_RECOVERED
+for cycle in 1 2 3; do
+  stage "LTE_READY,$cycle"
+  adb emu network speed lte
+  adb shell svc wifi disable
+  stage "LTE_TRAFFIC,$cycle"
+  adb shell dumpsys telephony.registry > "$dir/lte-$cycle.txt"
+  # A speed profile alone does not establish the radio technology.
+  grep -E 'getRilDataRadioTechnology=14\(LTE\)' "$dir/lte-$cycle.txt"
+  adb shell svc wifi enable
+  stage "LTE_WIFI_RECOVERED,$cycle"
+done
 adb shell svc wifi disable
 adb shell svc data disable
 stage OFFLINE_CONFIRMED
