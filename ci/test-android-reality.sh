@@ -10,6 +10,7 @@ fixture=$!
 test_pid=
 cleanup() {
   if [ -n "$test_pid" ]; then kill "$test_pid" 2>/dev/null || true; fi
+  adb shell dumpsys connectivity > "$dir/network-final.txt" || true
   adb shell svc wifi enable || true
   adb shell svc data enable || true
   kill "$fixture" 2>/dev/null || true
@@ -27,8 +28,13 @@ tcp=$(python3 -c 'import json,base64,sys; print(base64.b64encode(json.dumps(json
 xhttp=$(python3 -c 'import json,base64,sys; print(base64.b64encode(json.dumps(json.load(open(sys.argv[1]))["xhttp"]).encode()).decode())' "$manifest")
 adb shell appops set --user 0 com.seyro.vpn ACTIVATE_VPN allow
 adb shell am start -W -n com.seyro.vpn/.MainActivity
+adb emu gsm voice home
+adb emu gsm data home
+adb shell settings put global airplane_mode_on 0
+adb shell cmd connectivity airplane-mode disable
 adb shell svc wifi enable
 adb shell svc data enable
+adb shell dumpsys connectivity > "$dir/network-before.txt"
 adb shell am instrument -w -e networkStress true -e class com.seyro.vpn.AndroidRealityRecoveryTest -e tcp "$tcp" -e xhttp "$xhttp" com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner > "$report" 2>&1 &
 test_pid=$!
 stage() {
@@ -66,6 +72,8 @@ after=$(grep -Ec 'accepted .*:443' "$dir/server-tcp.access" || true)
 test "$after" -gt "$before"
 stage NETWORK_SWITCH_READY
 adb shell svc wifi disable
+adb shell dumpsys telephony.registry > "$dir/cellular-telephony.txt"
+adb shell dumpsys connectivity > "$dir/cellular-connectivity.txt"
 stage CELLULAR_RECOVERED
 adb shell svc wifi enable
 stage WIFI_RECOVERED
