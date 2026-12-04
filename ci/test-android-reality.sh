@@ -50,6 +50,15 @@ grep -F 'OK (1 test)' "$dir/udp-dns.txt"
 udp_count=$(grep -c '^UDP_DNS ' "$dir/fixture.log" || true)
 echo "UDP fixture replies: $udp_count (expected at least 200)"
 test "$udp_count" -ge 200
+python3 - "$dir/fixture.log" "$dir/udp-dns.txt" <<'PY'
+import re, sys, pathlib
+server = set(map(int, re.findall(r"^UDP_DNS (\d+) ", pathlib.Path(sys.argv[1]).read_text(), re.M)))
+acks = list(map(int, re.findall(r"^SEYRO_FIXTURE_ACK,(\d+)\s*$", pathlib.Path(sys.argv[2]).read_text(), re.M)))
+expected = set(range(10000, 10200))
+assert len(acks) == 200 and set(acks) == expected, (len(acks), expected-set(acks))
+assert server == expected, (expected-server, server-expected)
+print("All 200 DNS transaction IDs matched")
+PY
 adb shell am instrument -w -e class 'com.seyro.vpn.ActiveTrafficResourceTest#parallelDns' com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner > "$dir/parallel-dns.txt" 2>&1
 cat "$dir/parallel-dns.txt"
 grep -F 'OK (1 test)' "$dir/parallel-dns.txt"
