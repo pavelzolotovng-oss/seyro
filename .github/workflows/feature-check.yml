@@ -16,4 +16,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+      - run: bash ci/build-native.sh
+      - run: test -s app/libs/libxray.aar
       - run: gradle :app:testDebugUnitTest :app:compileReleaseAndroidTestKotlin --no-daemon
