@@ -1,0 +1,17 @@
+name: Feature checks
+on:
+  push:
+    branches: ['feature/p4-account']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: bash gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin --no-daemon
