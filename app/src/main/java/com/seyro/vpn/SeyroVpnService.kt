@@ -462,10 +462,7 @@ class SeyroVpnService : VpnService() {
             try {
                 shutdown()
                 statsWorker.shutdownNow()
-                if (currentPhase() != VpnPhase.ERROR) {
-                    transition(VpnPhase.STOPPING)
-                    transition(VpnPhase.DISCONNECTED)
-                }
+                check(statsWorker.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)) { "Stats executor did not terminate" }
                 Log.i("SeyroVpnService", "onDestroy cleanup completed")
             } finally {
                 statsWorker.shutdownNow()
@@ -473,6 +470,15 @@ class SeyroVpnService : VpnService() {
             }
         }
         }) return
+        Thread({
+            if (!worker.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS) || !statsWorker.isTerminated) {
+                Log.e("SeyroVpnService", "Executor termination failed")
+                transition(VpnPhase.ERROR)
+            } else if (currentPhase() != VpnPhase.ERROR) {
+                transition(VpnPhase.STOPPING)
+                transition(VpnPhase.DISCONNECTED)
+            }
+        }, "seyro-stop-join").start()
         Log.i("SeyroVpnService", "onDestroy callback received")
         super.onDestroy()
     }
