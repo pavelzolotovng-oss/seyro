@@ -90,13 +90,14 @@ class ActiveTrafficResourceTest {
    assertTrue("DNS workers retained", pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS))
   }
  }
+ private val fixtureSequence = java.util.concurrent.atomic.AtomicInteger(0)
  @Test fun controlledUdpDns() = exercise("DNS_FIXTURE", true) { network ->
   val port = requireNotNull(InstrumentationRegistry.getArguments().getString("udpDnsPort")).toInt()
   val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
   try {
    val gate = java.util.concurrent.CyclicBarrier(4)
    val jobs = (0 until 4).map { index ->
-    val id = java.security.SecureRandom().nextInt(16384) + index * 16384
+    val id = 10000 + fixtureSequence.getAndIncrement()
     pool.submit { gate.await(5, java.util.concurrent.TimeUnit.SECONDS); dnsQuery(network, id, "10.0.2.2", port, "test.local") }
    }
    jobs.forEach { it.get(15, java.util.concurrent.TimeUnit.SECONDS) }
@@ -143,6 +144,9 @@ class ActiveTrafficResourceTest {
    assertEquals(0,flags and 0x000f)
    assertEquals(1,input.readUnsignedShort())
    assertTrue(input.readUnsignedShort() > 0)
+   if (name == "test.local") {
+    InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("stream", "\nSEYRO_FIXTURE_ACK,$id\n") })
+   }
   }
  }
  @Test fun fiftyTcp() = exercise("TCP_TRAFFIC") { network ->
