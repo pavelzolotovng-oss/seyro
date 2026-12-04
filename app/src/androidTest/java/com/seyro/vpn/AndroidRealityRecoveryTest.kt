@@ -42,6 +42,8 @@ class AndroidRealityRecoveryTest {
         for (fd in fds.sortedBy { it.name.toIntOrNull() ?: -1 }) {
             val target = runCatching { android.system.Os.readlink(fd.path) }.getOrNull() ?: continue
             report("FD_OWNER,$stage,${fd.name},$target")
+            val info = runCatching { java.io.File("/proc/self/fdinfo/${fd.name}").readText().trim().replace("\n", ";") }.getOrDefault("unavailable")
+            report("FD_INFO,$stage,${fd.name},$info")
         }
         val tasks = checkNotNull(java.io.File("/proc/self/task").listFiles())
         for (task in tasks.sortedBy { it.name.toIntOrNull() ?: -1 }) {
