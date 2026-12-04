@@ -145,7 +145,16 @@ class ActiveTrafficResourceTest {
    assertEquals(1,input.readUnsignedShort())
    assertTrue(input.readUnsignedShort() > 0)
    if (name == "test.local") {
-    InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("stream", "\nSEYRO_FIXTURE_ACK,$id\n") })
+    // Verify the complete deterministic response, not only its transaction ID.
+    val expected = bytes.copyOf()
+    expected[2] = 0x81.toByte()
+    expected[3] = 0x80.toByte()
+    expected[7] = 1
+    val answer = byteArrayOf(0xc0.toByte(), 0x0c, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 127, 0, 0, 1)
+    assertArrayEquals("Fixture response id=$id", expected + answer, response.data.copyOfRange(0, response.length))
+    synchronized(fixtureSequence) {
+     InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("stream", "\nSEYRO_FIXTURE_ACK,$id\n") })
+    }
    }
   }
  }
