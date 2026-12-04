@@ -114,7 +114,7 @@ jobs:
             emulator-results/baseline.txt
           if-no-files-found: error
   ui:
-    needs: build
+    needs: [build, development]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
