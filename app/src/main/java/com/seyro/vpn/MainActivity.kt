@@ -228,7 +228,7 @@ class MainActivity : ComponentActivity() {
       label = "screen") { screen ->
      Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       when(screen) {
-       7 -> com.seyro.vpn.account.TariffScreen(emptyList(), onSelect = {}, onBack = { page = 6 })
+       7 -> com.seyro.vpn.account.TariffScreen(accountSession.tariffs, onSelect = {}, onBack = { page = 6 })
        6 -> {
         com.seyro.vpn.account.AccountScreen(accountState, onTelegram = { val request = accountSession.begin(); accountSession.fail(request); accountState = accountSession.state }, onTariffs = { page = 7 }, onLogout = { accountSession.logout(); accountState = accountSession.state }, onRetry = { accountSession.logout(); accountState = accountSession.state })
        }
