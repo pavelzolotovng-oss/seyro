@@ -78,9 +78,20 @@ class ActiveTrafficResourceTest {
  @Test fun fiftyHttps() = exercise("HTTPS") { assertTrue(TunnelProbe.check(context)) }
  @Test fun fiftyDns() = exercise("DNS_TRAFFIC") { dnsQuery(it) }
  @Test fun dnsIdleRegression() = exercise("DNS_IDLE", true) { dnsQuery(it) }
- private fun dnsQuery(network: android.net.Network) {
+ @Test fun parallelDns() = exercise("DNS_PARALLEL") { network ->
+  val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+  try {
+   val ids = (0 until 4).map { java.security.SecureRandom().nextInt(16384) + it * 16384 }
+   val gate = java.util.concurrent.CyclicBarrier(4)
+   val jobs = ids.map { id -> pool.submit { gate.await(5, java.util.concurrent.TimeUnit.SECONDS); dnsQuery(network, id) } }
+   jobs.forEach { it.get(15, java.util.concurrent.TimeUnit.SECONDS) }
+  } finally {
+   pool.shutdownNow()
+   assertTrue("DNS workers retained", pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS))
+  }
+ }
+ private fun dnsQuery(network: android.net.Network, id: Int = java.security.SecureRandom().nextInt(65536)) {
   // Send a real DNS wire query rather than using Android's resolver cache.
-  val id = java.security.SecureRandom().nextInt(65536)
   val query = java.io.ByteArrayOutputStream()
   val out = java.io.DataOutputStream(query)
   out.writeShort(id)
