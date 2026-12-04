@@ -43,6 +43,15 @@ class DNS(socketserver.BaseRequestHandler):
         a = q[:2]+b"\x81\x80\x00\x01\x00\x01\x00\x00\x00\x00"+q[12:]+b"\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x3c\x00\x04\x7f\x00\x00\x01"
         self.request.sendall(struct.pack("!H",len(a))+a)
 
+class UDPDNS(socketserver.BaseRequestHandler):
+    def handle(self):
+        q, sock = self.request
+        if len(q) < 12 or q[2:12] != b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00" or q[12:] != b"\x04test\x05local\x00\x00\x01\x00\x01":
+            raise ValueError("Invalid UDP DNS question")
+        a = q[:2]+b"\x81\x80\x00\x01\x00\x01\x00\x00\x00\x00"+q[12:]+b"\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x3c\x00\x04\x7f\x00\x00\x01"
+        sock.sendto(a, self.client_address)
+        print("UDP_DNS", int.from_bytes(q[:2], "big"), self.client_address, flush=True)
+
 def socks(p, target):
     s = socket.create_connection(("127.0.0.1",p), timeout=5)
     try:
@@ -88,6 +97,9 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
         stack.callback(srv.shutdown)
         if cls is Echo: echo=srv.server_address[1]
         else: dns=srv.server_address[1]
+    udp_dns = stack.enter_context(socketserver.ThreadingUDPServer(("127.0.0.1",0), UDPDNS))
+    threading.Thread(target=udp_dns.serve_forever,daemon=True).start()
+    stack.callback(udp_dns.shutdown)
     direct=stack.enter_context(socketserver.ThreadingTCPServer(("127.0.0.1",0),Echo))
     threading.Thread(target=direct.serve_forever,daemon=True).start()
     stack.callback(direct.shutdown)
@@ -149,7 +161,7 @@ with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
         return {"log":{"loglevel":"warning"},"inbounds":[{"tag":"tun","protocol":"tun","settings":{"name":"seyro","MTU":1500}}],"outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"10.0.2.2","port":ports[t],"users":[account]}]},"streamSettings":stream(t,False)},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[]}}
     processes={t:server(t) for t in ports}
     # A host-only control channel is driven by the CI runner, not the VPN app.
-    manifest.with_suffix(".tmp").write_text(json.dumps({"tcp":android_config("tcp"),"xhttp":android_config("xhttp")}))
+    manifest.with_suffix(".tmp").write_text(json.dumps({"tcp":android_config("tcp"),"xhttp":android_config("xhttp"),"udp_dns_port":udp_dns.server_address[1]}))
     manifest.with_suffix(".tmp").replace(manifest)
     import signal
     signal.signal(signal.SIGTERM,lambda *_:sys.exit(0))
