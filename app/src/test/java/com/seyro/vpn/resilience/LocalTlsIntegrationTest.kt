@@ -1,8 +1,6 @@
 package com.seyro.vpn.resilience
 import org.junit.Test
 import org.junit.Assert.*
-import com.sun.net.httpserver.HttpsServer
-import com.sun.net.httpserver.HttpsConfigurator
 import java.net.*
 import java.nio.file.Files
 import java.security.KeyStore
@@ -36,27 +34,32 @@ class LocalTlsIntegrationTest {
    serverContext.init(km.keyManagers,null,null)
    val clientContext=SSLContext.getInstance("TLS")
    clientContext.init(null,tm.trustManagers,null)
-   val server=HttpsServer.create(InetSocketAddress("127.0.0.1",0),0)
-   server.httpsConfigurator=HttpsConfigurator(serverContext)
+   val server=serverContext.serverSocketFactory.createServerSocket(0, 8, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
    val hits=AtomicInteger()
-   server.createContext("/ok") { e ->
-    hits.incrementAndGet()
-    val body="ok".toByteArray()
-    e.sendResponseHeaders(200,body.size.toLong())
-    e.responseBody.use { it.write(body) }
-    e.close()
+   val executor=java.util.concurrent.Executors.newSingleThreadExecutor()
+   val task=executor.submit {
+    repeat(2) {
+     server.accept().use { socket ->
+      socket.soTimeout=5000
+      val reader=socket.getInputStream().bufferedReader(Charsets.US_ASCII)
+      val request=reader.readLine()
+      while (!reader.readLine().isNullOrEmpty()) {}
+      val response=if(request.startsWith("GET /redirect ")) {
+       "HTTP/1.1 302 Found\r\nLocation: /ok\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+      } else {
+       check(request.startsWith("GET /ok "))
+       hits.incrementAndGet()
+       "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+      }
+      socket.getOutputStream().apply { write(response.toByteArray(Charsets.US_ASCII)); flush() }
+     }
+    }
    }
-   server.createContext("/redirect") { e ->
-    e.responseHeaders.add("Location","/ok")
-    e.sendResponseHeaders(302,-1)
-    e.close()
-   }
-   server.start()
    try {
     // Map the test-only logical origin to the ephemeral loopback port.
     val origins=ApiOrigins(listOf("https://localhost"))
     val transport=HttpsGetTransport(origins,open={ uri ->
-     (URL("https://localhost:${server.address.port}${uri.rawPath}").openConnection(Proxy.NO_PROXY) as HttpsURLConnection).apply {
+     (URL("https://localhost:${server.localPort}${uri.rawPath}").openConnection(Proxy.NO_PROXY) as HttpsURLConnection).apply {
       sslSocketFactory=clientContext.socketFactory
      }
     })
@@ -64,7 +67,8 @@ class LocalTlsIntegrationTest {
     assertEquals("ok",client.get("/ok").body)
     assertEquals(302,client.get("/redirect").status)
     assertEquals(1,hits.get())
-   } finally { server.stop(0) }
+    task.get(10,TimeUnit.SECONDS)
+   } finally { server.close(); executor.shutdownNow(); assertTrue(executor.awaitTermination(10,TimeUnit.SECONDS)) }
   } finally { dir.deleteRecursively() }
  }
 }
