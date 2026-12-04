@@ -213,7 +213,9 @@ class MainActivity : ComponentActivity() {
    }
    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFF45D9FF), onPrimary = Color(0xFF002A40), background = Color(0xFF050F1B), surface = Color(0xFF0C2030), surfaceVariant = Color(0xFF142D40), onSurface = Color(0xFFE7F3FF), onSurfaceVariant = Color(0xFFA7BED0), secondaryContainer = Color(0xFF123D59)) else lightColorScheme(primary = Color(0xFF0067B8), onPrimary = Color.White, background = Color(0xFFF2F7FC), surface = Color.White, surfaceVariant = Color(0xFFE0EDF8), onSurface = Color(0xFF142D45), onSurfaceVariant = Color(0xFF48647E), secondaryContainer = Color(0xFFD4E9FC))) {
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
-    androidx.activity.compose.BackHandler(enabled = page != 0) { page = if (page in 4..5) 3 else 0 }
+    val accountSession = remember { com.seyro.vpn.account.AccountSession() }
+    var accountState by remember { mutableStateOf(accountSession.state) }
+    androidx.activity.compose.BackHandler(enabled = page != 0) { page = if (page == 7) 6 else if (page in 4..5) 3 else 0 }
     Scaffold(bottomBar = {
      NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
       listOf("Главная", "Серверы", "Подписка", "Настройки").forEachIndexed { i, name ->
@@ -226,9 +228,9 @@ class MainActivity : ComponentActivity() {
       label = "screen") { screen ->
      Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       when(screen) {
+       7 -> com.seyro.vpn.account.TariffScreen(emptyList(), onSelect = {}, onBack = { page = 6 })
        6 -> {
-        var accountState by remember { mutableStateOf<com.seyro.vpn.account.AccountState>(com.seyro.vpn.account.AccountState.SignedOut) }
-        com.seyro.vpn.account.AccountScreen(accountState, onTelegram = { accountState = com.seyro.vpn.account.AccountState.Failure("Авторизация пока не подключена к API") }, onTariffs = {}, onLogout = { accountState = com.seyro.vpn.account.AccountState.SignedOut }, onRetry = { accountState = com.seyro.vpn.account.AccountState.SignedOut })
+        com.seyro.vpn.account.AccountScreen(accountState, onTelegram = { val request = accountSession.begin(); accountSession.fail(request); accountState = accountSession.state }, onTariffs = { page = 7 }, onLogout = { accountSession.logout(); accountState = accountSession.state }, onRetry = { accountSession.logout(); accountState = accountSession.state })
        }
        0 -> {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
