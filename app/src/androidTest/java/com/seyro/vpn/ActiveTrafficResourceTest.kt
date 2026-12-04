@@ -90,7 +90,22 @@ class ActiveTrafficResourceTest {
    assertTrue("DNS workers retained", pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS))
   }
  }
- private fun dnsQuery(network: android.net.Network, id: Int = java.security.SecureRandom().nextInt(65536)) {
+ @Test fun controlledUdpDns() = exercise("DNS_FIXTURE", true) { network ->
+  val port = requireNotNull(InstrumentationRegistry.getArguments().getString("udpDnsPort")).toInt()
+  val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+  try {
+   val gate = java.util.concurrent.CyclicBarrier(4)
+   val jobs = (0 until 4).map { index ->
+    val id = java.security.SecureRandom().nextInt(16384) + index * 16384
+    pool.submit { gate.await(5, java.util.concurrent.TimeUnit.SECONDS); dnsQuery(network, id, "10.0.2.2", port, "test.local") }
+   }
+   jobs.forEach { it.get(15, java.util.concurrent.TimeUnit.SECONDS) }
+  } finally {
+   pool.shutdownNow()
+   assertTrue("Fixture workers retained", pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS))
+  }
+ }
+ private fun dnsQuery(network: android.net.Network, id: Int = java.security.SecureRandom().nextInt(65536), host: String = "1.1.1.1", port: Int = 53, name: String = "connectivitycheck.gstatic.com") {
   // Send a real DNS wire query rather than using Android's resolver cache.
   val query = java.io.ByteArrayOutputStream()
   val out = java.io.DataOutputStream(query)
@@ -98,7 +113,7 @@ class ActiveTrafficResourceTest {
   out.writeShort(0x0100)
   out.writeShort(1)
   repeat(3) { out.writeShort(0) }
-  "connectivitycheck.gstatic.com".split('.').forEach {
+  name.split('.').forEach {
    out.writeByte(it.length)
    out.writeBytes(it)
   }
@@ -107,7 +122,7 @@ class ActiveTrafficResourceTest {
   out.writeShort(1)
   java.net.DatagramSocket(null).use { socket ->
    network.bindSocket(socket)
-   socket.connect(java.net.InetAddress.getByName("1.1.1.1"),53)
+   socket.connect(java.net.InetAddress.getByName(host),port)
    socket.soTimeout = 4000
    val bytes = query.toByteArray()
    socket.send(java.net.DatagramPacket(bytes,bytes.size))
