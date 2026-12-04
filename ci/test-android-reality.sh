@@ -42,6 +42,14 @@ adb shell svc data disable
 adb shell svc data enable
 adb shell dumpsys isub > "$dir/subscriptions.txt"
 adb shell dumpsys connectivity > "$dir/network-before.txt"
+udp_port=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["udp_dns_port"])' "$manifest")
+adb shell am instrument -w -e udpDnsPort "$udp_port" -e class 'com.seyro.vpn.ActiveTrafficResourceTest#controlledUdpDns' com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner > "$dir/udp-dns.txt" 2>&1
+cat "$dir/udp-dns.txt"
+grep -F 'OK (1 test)' "$dir/udp-dns.txt"
+test "$(grep -c '^UDP_DNS ' "$dir/fixture.log")" -eq 200
+adb shell am instrument -w -e class 'com.seyro.vpn.ActiveTrafficResourceTest#parallelDns' com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner > "$dir/parallel-dns.txt" 2>&1
+cat "$dir/parallel-dns.txt"
+grep -F 'OK (1 test)' "$dir/parallel-dns.txt"
 adb shell am instrument -w -e networkStress true -e class com.seyro.vpn.AndroidRealityRecoveryTest -e tcp "$tcp" -e xhttp "$xhttp" com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner > "$report" 2>&1 &
 test_pid=$!
 stage() {
