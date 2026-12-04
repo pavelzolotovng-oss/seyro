@@ -59,6 +59,35 @@ class AndroidRealityRecoveryTest {
         val idleBaseline = resources()
         report("IDLE_BASELINE,$idleBaseline")
         resourceOwners("cold_baseline")
+        val warmStops = mutableListOf<List<Long>>()
+        val coldSockets = ResourceSnapshots.sockets().values.toSet()
+        repeat(5) { cycle ->
+            try {
+                context.startForegroundService(Intent(context, SeyroVpnService::class.java)
+                    .setAction(SeyroVpnService.START)
+                    .putExtra(SeyroVpnService.CONFIG, """{"inbounds":[{"tag":"tun","protocol":"tun","settings":{"name":"seyro","MTU":1500}}],"outbounds":[{"tag":"proxy","protocol":"freedom"},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[]}}""")
+                    .putExtra(SeyroVpnService.RECONNECT, false))
+                await("Warm cycle $cycle connected") { connected() }
+                assertTrue("Warm cycle HTTPS", TunnelProbe.check(context))
+            } finally {
+                context.startService(Intent(context, SeyroVpnService::class.java).setAction(SeyroVpnService.STOP))
+                await("Warm cycle STOP", 45000) { SeyroVpnService.state.value == "Не подключено" && !XrayEngine.running() }
+            }
+            Runtime.getRuntime().gc()
+            SystemClock.sleep(3000)
+            val sample = resources()
+            warmStops.add(sample)
+            report("WARM_STOP,$cycle,$sample")
+            resourceOwners("warm_stop_$cycle")
+            assertEquals("Warm cycle TUN retained", 0L, sample[1])
+            assertTrue("Warm cycle sockets retained", (ResourceSnapshots.sockets().values.toSet() - coldSockets).isEmpty())
+            if (cycle > 0) {
+                val limits = listOf(0L, 0L, 0L, 8192L, 16384L, 32768L)
+                for (i in limits.indices) assertTrue("Warm cycle growth metric $i: $warmStops", sample[i] <= warmStops.first()[i] + limits[i])
+            }
+        }
+        val warmBaseline = warmStops.first()
+        report("WARM_BASELINE,$warmBaseline")
         try {
             context.startForegroundService(Intent(context, SeyroVpnService::class.java)
                 .setAction(SeyroVpnService.START)
@@ -154,6 +183,8 @@ class AndroidRealityRecoveryTest {
         }
         val limits = listOf(8L, 0L, 8L, 8192L, 16384L, 32768L)
         for (i in limits.indices) assertTrue("Post-STOP resource growth metric $i: baseline=$idleBaseline stopped=$stopped", stopped.takeLast(3).maxOf { it[i] } <= idleBaseline[i] + limits[i])
+        for (i in limits.indices) assertTrue("Post-STOP warm growth metric $i: baseline=$warmBaseline stopped=$stopped", stopped.takeLast(3).maxOf { it[i] } <= warmBaseline[i] + limits[i])
+        assertTrue("Post-STOP sockets retained", (ResourceSnapshots.sockets().values.toSet() - coldSockets).isEmpty())
         report("STOPPED")
     }
 }
