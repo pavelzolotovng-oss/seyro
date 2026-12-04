@@ -7,11 +7,26 @@ data class AccountTariff(val id: String, val title: String, val trial: Boolean) 
 /** Server-confirmed profile only. No credentials persisted or fabricated. */
 class AccountSession {
     private val epoch = SessionEpoch()
+    private val catalogEpoch = SessionEpoch()
+    @Volatile var tariffs: List<AccountTariff> = emptyList()
+        private set
+    @Synchronized fun beginCatalog(): Long {
+        catalogEpoch.invalidate()
+        return catalogEpoch.capture()
+    }
+    @Synchronized fun completeCatalog(request: Long, items: List<AccountTariff>): Boolean {
+        if (request != catalogEpoch.capture()) return false
+        catalogEpoch.invalidate()
+        tariffs = items.toList()
+        return true
+    }
     @Volatile var state: AccountState = AccountState.SignedOut
         private set
 
     @Synchronized fun begin(): Long {
         epoch.invalidate()
+        catalogEpoch.invalidate()
+        tariffs = emptyList()
         state = AccountState.Loading
         return epoch.capture()
     }
@@ -27,6 +42,8 @@ class AccountSession {
     }
     @Synchronized fun logout() {
         epoch.invalidate()
+        catalogEpoch.invalidate()
+        tariffs = emptyList()
         state = AccountState.SignedOut
     }
 }
