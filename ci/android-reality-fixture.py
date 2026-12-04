@@ -43,6 +43,8 @@ class DNS(socketserver.BaseRequestHandler):
         a = q[:2]+b"\x81\x80\x00\x01\x00\x01\x00\x00\x00\x00"+q[12:]+b"\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x3c\x00\x04\x7f\x00\x00\x01"
         self.request.sendall(struct.pack("!H",len(a))+a)
 
+udp_log_lock = threading.Lock()
+
 class UDPDNS(socketserver.BaseRequestHandler):
     def handle(self):
         q, sock = self.request
@@ -50,7 +52,9 @@ class UDPDNS(socketserver.BaseRequestHandler):
             raise ValueError("Invalid UDP DNS question")
         a = q[:2]+b"\x81\x80\x00\x01\x00\x01\x00\x00\x00\x00"+q[12:]+b"\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x3c\x00\x04\x7f\x00\x00\x01"
         sock.sendto(a, self.client_address)
-        print("UDP_DNS", int.from_bytes(q[:2], "big"), self.client_address, flush=True)
+        with udp_log_lock:
+            import os
+            os.write(sys.stdout.fileno(), f"UDP_DNS {int.from_bytes(q[:2], 'big')} {self.client_address}\n".encode())
 
 def socks(p, target):
     s = socket.create_connection(("127.0.0.1",p), timeout=5)
