@@ -226,9 +226,14 @@ class MainActivity : ComponentActivity() {
       label = "screen") { screen ->
      Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       when(screen) {
+       6 -> {
+        var accountState by remember { mutableStateOf<com.seyro.vpn.account.AccountState>(com.seyro.vpn.account.AccountState.SignedOut) }
+        com.seyro.vpn.account.AccountScreen(accountState, onTelegram = { accountState = com.seyro.vpn.account.AccountState.Failure("Авторизация пока не подключена к API") }, onTariffs = {}, onLogout = { accountState = com.seyro.vpn.account.AccountState.SignedOut }, onRetry = { accountState = com.seyro.vpn.account.AccountState.SignedOut })
+       }
        0 -> {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
          Text("SEYRO VPN", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+         TextButton(onClick = { page = 6 }) { Text("Аккаунт") }
         }
         val targetColor = when (vpnState) {
          "Подключено" -> androidx.compose.ui.graphics.Color(0xFF20D990)
