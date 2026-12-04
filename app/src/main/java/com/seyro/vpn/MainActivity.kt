@@ -230,7 +230,30 @@ class MainActivity : ComponentActivity() {
       label = "screen") { screen ->
      Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       when(screen) {
-       7 -> com.seyro.vpn.account.TariffScreen(observedTariffs.value, onSelect = {}, onBack = { page = 6 })
+       7 -> {
+           var retry by remember { mutableStateOf(0) }
+           var loading by remember { mutableStateOf(true) }
+           var error by remember { mutableStateOf<String?>(null) }
+           LaunchedEffect(retry) {
+               loading = true
+               error = null
+               val request = accountSession.beginCatalog()
+               try {
+                   val items = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                       com.seyro.vpn.account.PlanCatalog().load()
+                   }
+                   accountSession.completeCatalog(request, items)
+               } catch (e: kotlinx.coroutines.CancellationException) {
+                   throw e
+               } catch (e: Exception) {
+                   error = "Не удалось загрузить тарифы. Проверьте соединение."
+               } finally {
+                   loading = false
+               }
+           }
+           com.seyro.vpn.account.TariffScreen(observedTariffs.value, onSelect = {}, onBack = { page = 6 },
+               loading = loading, error = error, onRetry = { retry++ })
+       }
        6 -> {
         com.seyro.vpn.account.AccountScreen(accountState, onTelegram = { val request = accountSession.begin(); accountSession.fail(request); accountState = accountSession.state }, onTariffs = { page = 7 }, onLogout = { accountSession.logout(); accountState = accountSession.state }, onRetry = { accountSession.logout(); accountState = accountSession.state })
        }
