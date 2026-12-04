@@ -46,7 +46,10 @@ udp_port=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["udp_
 adb shell am instrument -w -e udpDnsPort "$udp_port" -e class 'com.seyro.vpn.ActiveTrafficResourceTest#controlledUdpDns' com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner > "$dir/udp-dns.txt" 2>&1
 cat "$dir/udp-dns.txt"
 grep -F 'OK (1 test)' "$dir/udp-dns.txt"
-test "$(grep -c '^UDP_DNS ' "$dir/fixture.log")" -eq 200
+# Count fixture replies without treating duplicate UDP retransmissions as missing transactions.
+udp_count=$(grep -c '^UDP_DNS ' "$dir/fixture.log" || true)
+echo "UDP fixture replies: $udp_count (expected at least 200)"
+test "$udp_count" -ge 200
 adb shell am instrument -w -e class 'com.seyro.vpn.ActiveTrafficResourceTest#parallelDns' com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner > "$dir/parallel-dns.txt" 2>&1
 cat "$dir/parallel-dns.txt"
 grep -F 'OK (1 test)' "$dir/parallel-dns.txt"
