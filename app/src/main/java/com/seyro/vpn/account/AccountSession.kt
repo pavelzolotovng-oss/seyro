@@ -8,15 +8,17 @@ data class AccountTariff(val id: String, val title: String, val trial: Boolean) 
 class AccountSession {
     private val epoch = SessionEpoch()
     private val catalogEpoch = SessionEpoch()
+    private var pendingCatalog: Long? = null
     private val catalog = kotlinx.coroutines.flow.MutableStateFlow<List<AccountTariff>>(emptyList())
     val tariffFlow: kotlinx.coroutines.flow.StateFlow<List<AccountTariff>> = catalog
     val tariffs: List<AccountTariff> get() = catalog.value
     @Synchronized fun beginCatalog(): Long {
         catalogEpoch.invalidate()
-        return catalogEpoch.capture()
+        return catalogEpoch.capture().also { pendingCatalog = it }
     }
     @Synchronized fun completeCatalog(request: Long, items: List<AccountTariff>): Boolean {
-        if (request != catalogEpoch.capture()) return false
+        if (request != pendingCatalog || request != catalogEpoch.capture()) return false
+        pendingCatalog = null
         catalogEpoch.invalidate()
         catalog.value = items.toList()
         return true
@@ -27,6 +29,7 @@ class AccountSession {
     @Synchronized fun begin(): Long {
         epoch.invalidate()
         catalogEpoch.invalidate()
+        pendingCatalog = null
         catalog.value = emptyList()
         state = AccountState.Loading
         return epoch.capture()
@@ -44,6 +47,7 @@ class AccountSession {
     @Synchronized fun logout() {
         epoch.invalidate()
         catalogEpoch.invalidate()
+        pendingCatalog = null
         catalog.value = emptyList()
         state = AccountState.SignedOut
     }
