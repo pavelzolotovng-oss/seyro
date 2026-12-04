@@ -1,6 +1,8 @@
 package com.seyro.vpn.account
 
-data class AccountTariff(val id: String, val title: String, val trial: Boolean) {
+data class AccountTariff(val id: String, val title: String, val trial: Boolean,
+    val description: String = "", val durationDays: Int? = null,
+    val trafficLimitBytes: Long? = null, val price: String? = null, val currency: String? = null) {
     init { require(id.isNotBlank() && title.isNotBlank()) }
 }
 
