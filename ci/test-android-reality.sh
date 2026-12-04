@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+python3 ci/test-udp-fixture.py
 dir="$PWD/emulator-results/android-reality"
 mkdir -p "$dir"
 manifest="$dir/manifest.json"
