@@ -183,8 +183,8 @@ jobs:
         with:
           name: seyro-resources-results
           path: emulator-results/
-  publish:
-    needs: [build, ui, resources]
+  development:
+    needs: build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -212,12 +212,17 @@ jobs:
           sha256sum -c seyro.apk.sha256
           tag="alpha-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --title "SEYRO alpha $GITHUB_RUN_NUMBER" --notes "Signed SEYRO alpha build. VPN traffic validation is ongoing." --prerelease || {
+            gh release create "$tag" --target "$GITHUB_SHA" --title "SEYRO alpha $GITHUB_RUN_NUMBER" --notes "SEYRO Development: signature and unit tests passed; emulator validation pending." --prerelease || {
               echo "::error::Release creation failed. Check Actions contents write access or configure SEYRO_RELEASE_TOKEN with repository Contents read/write."
               exit 1
             }
           fi
-          gh release upload "$tag" seyro.apk --clobber
+          if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq seyro.apk; then
+            gh release download "$tag" --pattern seyro.apk --output "$RUNNER_TEMP/existing.apk"
+            cmp seyro.apk "$RUNNER_TEMP/existing.apk"
+          else
+            gh release upload "$tag" seyro.apk
+          fi
           gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx seyro.apk
           jq -n --argjson code "$SEYRO_VERSION_CODE" --arg name "2.0.$SEYRO_VERSION_CODE-alpha" --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/seyro.apk" --arg sha "$(sha256sum seyro.apk | cut -d' ' -f1)" '{versionCode:$code,versionName:$name,apkUrl:$url,sha256:$sha}' > version.json
           gh release view seyro-alpha >/dev/null 2>&1 || gh release create seyro-alpha --target "$GITHUB_SHA" --title "SEYRO alpha update channel" --notes "Update metadata" --prerelease
@@ -230,9 +235,39 @@ jobs:
               exit 0
             fi
           fi
-          gh release edit "$tag" --prerelease=false --latest
           gh release upload seyro-alpha version.json --clobber
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.tag_name | test("^dev-[0-9]+-[0-9]+$")) | .tag_name' > "$RUNNER_TEMP/obsolete-dev-releases"
-          while IFS= read -r old_tag; do
-            gh release delete "$old_tag" --yes
-          done < "$RUNNER_TEMP/obsolete-dev-releases"
+  publish:
+    needs: [build, ui, resources, development]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: seyro-main-build
+      cancel-in-progress: false
+    env:
+      SEYRO_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: seyro-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: seyro-test-fixtures
+      - name: Verify candidate digest
+        run: sha256sum -c seyro.apk.sha256
+      - name: Promote tested APK
+        env:
+          GH_TOKEN: ${{ secrets.SEYRO_RELEASE_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          tag="alpha-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          gh release download "$tag" --pattern seyro.apk --output "$RUNNER_TEMP/published.apk"
+          cmp seyro.apk "$RUNNER_TEMP/published.apk"
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          if [[ "$latest" =~ ^alpha-([0-9]+)-[0-9]+$ ]] && [ "${BASH_REMATCH[1]}" -gt "$SEYRO_VERSION_CODE" ]; then
+            gh release edit "$tag" --prerelease=false --latest=false
+          else
+            gh release edit "$tag" --prerelease=false --latest
+          fi
