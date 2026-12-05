@@ -18,25 +18,47 @@ internal class VpnSnapshotClient(context: Context) {
     private val current = MutableStateFlow<VpnSnapshot?>(null)
     val snapshots: StateFlow<VpnSnapshot?> = current
     private var connection: Connection? = null
+    private var requested = false
+    private val retry = Runnable { if (requested) connect() }
 
     private fun requireMain() = check(Looper.myLooper() == Looper.getMainLooper())
 
     fun start() {
         requireMain()
-        if (connection != null) return
+        requested = true
+        handler.removeCallbacks(retry)
+        connect()
+    }
+
+    private fun connect() {
+        if (!requested || connection != null) return
         val c = Connection(epochs.attach())
         connection = c
         try {
             c.bound = app.bindService(Intent(app, VpnSnapshotBridge::class.java), c, Context.BIND_AUTO_CREATE)
-            if (!c.bound) stop()
+            if (!c.bound) reconnect()
             else handler.postDelayed(c.timeout, 5000)
         } catch (_: SecurityException) {
-            stop()
+            reconnect()
         }
     }
 
     fun stop() {
         requireMain()
+        requested = false
+        handler.removeCallbacks(retry)
+        disconnect()
+    }
+
+    private fun reconnect() {
+        disconnect()
+        if (requested) {
+            handler.removeCallbacks(retry)
+            handler.postDelayed(retry, 2000)
+        }
+    }
+
+    private fun disconnect() {
         val c = connection ?: return
         connection = null
         epochs.detach(c.epoch)
@@ -55,7 +77,7 @@ internal class VpnSnapshotClient(context: Context) {
         var bound = false
         var binder: IBinder? = null
         val death = IBinder.DeathRecipient { handler.post { lost() } }
-        private fun lost() { if (connection === this) stop() }
+        private fun lost() { if (connection === this) reconnect() }
         val timeout = Runnable { lost() }
         private var awaitingReply = false
         private val reply = Messenger(Handler(Looper.getMainLooper()) { message ->
