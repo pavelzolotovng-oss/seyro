@@ -17,6 +17,8 @@ grep -F 'OK (3 tests)' emulator-results/unix-socket-test.txt
 # Mandatory IPC regression before resource stress.
 adb shell am instrument -w -e class com.seyro.vpn.VpnSnapshotBridgeTest com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/vpn-snapshot-bridge.txt
 grep -F 'OK (1 test)' emulator-results/vpn-snapshot-bridge.txt
+adb shell am instrument -w -e class com.seyro.vpn.VpnSnapshotClientTest com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/vpn-snapshot-client.txt
+grep -F 'OK (1 test)' emulator-results/vpn-snapshot-client.txt
 routing_status=0
 adb shell am instrument -w -e class com.seyro.vpn.HotRoutingResourceTest com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/hot-routing-resource-test.txt || routing_status=1
 grep -F 'OK (1 test)' emulator-results/hot-routing-resource-test.txt || routing_status=1
