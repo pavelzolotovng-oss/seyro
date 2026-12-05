@@ -2,6 +2,11 @@ package com.seyro.vpn
 
 import android.content.Context
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -56,11 +61,22 @@ private fun SettingChoice(prefs: android.content.SharedPreferences, key: String,
  var expanded by remember { mutableStateOf(false) }
  Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
   Text(label)
-  Box {
-   OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text(value) }
-   DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+  var anchorWidth by remember { mutableIntStateOf(0) }
+  val density = LocalDensity.current
+  val colors = MaterialTheme.colorScheme
+  Box(Modifier.fillMaxWidth().onSizeChanged { anchorWidth = it.width }) {
+   OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+    Text(value, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    Text(if (expanded) "▴" else "▾", color = colors.primary)
+   }
+   DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
+    modifier = if (anchorWidth > 0) Modifier.width(with(density) { anchorWidth.toDp() }) else Modifier,
+    shape = RoundedCornerShape(16.dp), containerColor = colors.surface,
+    tonalElevation = 0.dp, border = BorderStroke(1.dp, colors.outlineVariant)) {
     options.forEach { option ->
-     DropdownMenuItem(text = { Text(option) }, onClick = {
+     DropdownMenuItem(text = { Text(option, color = if (option == value) colors.primary else colors.onSurface,
+      fontWeight = if (option == value) FontWeight.SemiBold else FontWeight.Normal) },
+      trailingIcon = { if (option == value) Text("✓", color = colors.primary) }, onClick = {
       value = option
       prefs.edit().putString(key, option).apply()
       expanded = false
