@@ -44,8 +44,8 @@ class PowerButtonLayoutTest {
         }
         for (s in listOf(1f, 1.15f, 1.3f, 1.5f, 2f))
             for (b in listOf(false, true))
-                for (w in listOf(96, 120))
-                    for (name in listOf("Подключить", "Отключить", "Настроить")) {
+                for (w in listOf(56, 72, 96, 120, 180))
+                    for (name in listOf("Подключить", "Отключить", "Настроить", "Главная", "Серверы", "Подписка", "Настройки")) {
                         rule.runOnIdle { scale.value = s; bold.value = b; width.value = w; label.value = name }
                         val layouts = mutableListOf<TextLayoutResult>()
                         rule.onNodeWithText(name).assertIsDisplayed()
