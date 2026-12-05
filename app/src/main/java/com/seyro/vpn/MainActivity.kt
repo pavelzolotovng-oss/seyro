@@ -253,7 +253,7 @@ class MainActivity : ComponentActivity() {
      AnimatedContent(targetState = page, modifier = Modifier.fillMaxSize().padding(padding),
       transitionSpec = { fadeIn(tween(180, delayMillis = 90)) togetherWith fadeOut(tween(90)) },
       label = "screen") { screen ->
-     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp).then(if (screen == 4) Modifier else Modifier.verticalScroll(rememberScrollState())), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       when(screen) {
        7 -> {
            var retry by remember { mutableStateOf(0) }
@@ -551,7 +551,7 @@ class MainActivity : ComponentActivity() {
        }
        4 -> {
         TextButton(onClick = { page = 3 }) { Text("Назад к настройкам") }
-        AppRouting(this@MainActivity)
+        AppRouting(this@MainActivity, Modifier.weight(1f))
        }
        3 -> {
         Text("Настройки", style = MaterialTheme.typography.titleLarge)
