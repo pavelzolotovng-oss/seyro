@@ -58,6 +58,23 @@ class UpdateUiTest {
         click("Проверить обновления")
         reveal("Скачать APK")
         click("Скачать APK", 60000)
+        val fileInBackground = java.io.File(context.cacheDir, "updates/seyro-$expected.apk")
+        assertTrue("Cannot background SEYRO", device.pressHome())
+        try {
+            device.sleep()
+            assertFalse("Screen remains on", device.isScreenOn)
+            val deadline = android.os.SystemClock.elapsedRealtime() + 240000
+            while (!fileInBackground.isFile && android.os.SystemClock.elapsedRealtime() < deadline) {
+                android.os.SystemClock.sleep(500)
+            }
+            assertTrue("Verified APK not completed in background", fileInBackground.isFile)
+            assertFalse("Screen unexpectedly woke during download", device.isScreenOn)
+        } finally {
+            device.wakeUp()
+            device.executeShellCommand("wm dismiss-keyguard")
+            context.startActivity(launch)
+        }
+        assertTrue("SEYRO did not return", device.wait(Until.hasObject(visible), 30000))
         val ready = By.text("Обновление готово к установке")
         // A published release download can be slow or transiently fail on hosted CI.
         // Retry only when the download button is enabled again; never bypass verification.
