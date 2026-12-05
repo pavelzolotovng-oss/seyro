@@ -378,9 +378,10 @@ class MainActivity : ComponentActivity() {
            modifier = Modifier.size(136.dp).graphicsLayer { val breathing = if (animated) 1f + 0.025f * pulse else 1f; scaleX = scale * breathing; scaleY = scale * breathing }, shape = androidx.compose.foundation.shape.CircleShape,
            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = indicator)) {
-           Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SeyroIcon(SeyroGlyph.POWER, Modifier.size(38.dp))
+           Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SeyroIcon(SeyroGlyph.POWER, Modifier.size(if (active && connectedSince > 0L) 30.dp else 38.dp))
             PowerButtonLabel(if (active) "Отключить" else if (selected == null) "Настроить" else "Подключить")
+            if (active && connectedSince > 0L) PowerButtonLabel(String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", elapsed / 3600, elapsed / 60 % 60, elapsed % 60))
            }
           }
           }
@@ -425,8 +426,6 @@ class MainActivity : ComponentActivity() {
            Column(Modifier.weight(1f)) { Text("↓ Загрузка", style = MaterialTheme.typography.labelMedium); Text(speedText(speed?.down), style = MaterialTheme.typography.titleMedium) }
            Column(Modifier.weight(1f)) { Text("↑ Отдача", style = MaterialTheme.typography.labelMedium); Text(speedText(speed?.up), style = MaterialTheme.typography.titleMedium) }
           }
-          HorizontalDivider()
-          Text("Время соединения: " + if (connectedSince > 0L) String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", elapsed / 3600, elapsed / 60 % 60, elapsed % 60) else "—", style = MaterialTheme.typography.bodyMedium)
          }
         }
        }
