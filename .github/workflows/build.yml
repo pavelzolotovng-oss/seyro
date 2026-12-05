@@ -3,11 +3,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-# Keep the live Development channel unchanged throughout the update UI test.
-# GitHub may replace pending runs, but never interrupt an active run.
-concurrency:
-  group: seyro-development-channel-validation
-  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -119,7 +114,11 @@ jobs:
             emulator-results/baseline.txt
           if-no-files-found: error
   ui:
-    needs: [build, development]
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [320, 360, 412, 600, 840]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -153,11 +152,11 @@ jobs:
           target: google_apis
           disable-animations: true
           force-avd-creation: true
-          script: bash ci/test-upgrade.sh && bash ci/test-update-ui.sh && adb install -r -t upgrade-test.apk && bash ci/test-fullscreen-ui.sh
+          script: adb install seyro.apk && adb install -t upgrade-test.apk && bash ci/test-fullscreen-ui.sh ${{ matrix.width }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: seyro-ui-results
+          name: seyro-ui-results-${{ matrix.width }}
           path: emulator-results/
   resources:
     needs: build
@@ -249,10 +248,31 @@ jobs:
             current="$(jq -er '.versionCode | select(type == "number" and . >= 1 and floor == .)' "$RUNNER_TEMP/current-version.json")"
             if [ "$current" -ge "$SEYRO_VERSION_CODE" ]; then
               echo "Keeping existing update channel version $current"
-              exit 0
+              echo "::error::Candidate superseded before live-channel validation"
+              exit 1
             fi
           fi
           gh release upload seyro-alpha version.json --clobber
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android emulator upgrade integration
+        id: upgrade_integration
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          force-avd-creation: true
+          script: bash ci/test-upgrade.sh && bash ci/test-update-ui.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seyro-update-ui-results
+          path: emulator-results/
   publish:
     needs: [build, ui, resources, development]
     if: github.ref == 'refs/heads/main'
