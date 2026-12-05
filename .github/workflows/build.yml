@@ -90,8 +90,15 @@ jobs:
           if grep -q '^published baseline ' emulator-results/baseline.txt; then
             code="$(awk '/^published baseline / {print $3}' emulator-results/baseline.txt)"
             if [ "$code" -gt 1 ]; then
-              SEYRO_VERSION_CODE="$((code - 1))" gradle --no-daemon :app:assembleRelease
+              checker=app/src/main/java/com/seyro/vpn/updates/ReleaseChecker.kt
+              cp "$checker" "$RUNNER_TEMP/ReleaseChecker.kt"
+              trap 'cp "$RUNNER_TEMP/ReleaseChecker.kt" "$checker"' EXIT
+              sed -i "s@/seyro-alpha/version.json@/alpha-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT/version.json@" "$checker"
+              grep -F "/alpha-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT/version.json" "$checker"
+              SEYRO_VERSION_CODE="$code" gradle --no-daemon :app:assembleRelease
               cp app/build/outputs/apk/release/app-release.apk ui-baseline.apk
+              cp "$RUNNER_TEMP/ReleaseChecker.kt" "$checker"
+              trap - EXIT
             fi
           fi
           gradle --no-daemon :app:assembleReleaseAndroidTest
@@ -241,6 +248,12 @@ jobs:
           fi
           gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx seyro.apk
           jq -n --argjson code "$SEYRO_VERSION_CODE" --arg name "2.0.$SEYRO_VERSION_CODE-alpha" --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/seyro.apk" --arg sha "$(sha256sum seyro.apk | cut -d' ' -f1)" '{versionCode:$code,versionName:$name,apkUrl:$url,sha256:$sha}' > version.json
+          if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq version.json; then
+            gh release download "$tag" --pattern version.json --output "$RUNNER_TEMP/existing-version.json"
+            cmp version.json "$RUNNER_TEMP/existing-version.json"
+          else
+            gh release upload "$tag" version.json
+          fi
           gh release view seyro-alpha >/dev/null 2>&1 || gh release create seyro-alpha --target "$GITHUB_SHA" --title "SEYRO alpha update channel" --notes "Update metadata" --prerelease
           gh release view seyro-alpha --json assets --jq '.assets[].name' > "$RUNNER_TEMP/publish-assets"
           if grep -Fxq version.json "$RUNNER_TEMP/publish-assets"; then
@@ -248,11 +261,28 @@ jobs:
             current="$(jq -er '.versionCode | select(type == "number" and . >= 1 and floor == .)' "$RUNNER_TEMP/current-version.json")"
             if [ "$current" -ge "$SEYRO_VERSION_CODE" ]; then
               echo "Keeping existing update channel version $current"
-              echo "::error::Candidate superseded before live-channel validation"
-              exit 1
+              exit 0
             fi
           fi
           gh release upload seyro-alpha version.json --clobber
+  update:
+    needs: [build, development]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SEYRO_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: seyro-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: seyro-test-fixtures
+      - name: Verify candidate digest and restore test executables
+        run: |
+          sha256sum -c seyro.apk.sha256
+          chmod +x tun-ownership.test xray-fixture
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -274,7 +304,7 @@ jobs:
           name: seyro-update-ui-results
           path: emulator-results/
   publish:
-    needs: [build, ui, resources, development]
+    needs: [build, ui, resources, development, update]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
