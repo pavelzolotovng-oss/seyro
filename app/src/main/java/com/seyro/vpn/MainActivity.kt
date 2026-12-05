@@ -39,31 +39,6 @@ import java.io.File
 
 
 // Stylized, offline continent silhouettes in normalized equirectangular coordinates.
-private fun android.content.Context.cellularGeneration(): String {
- val fallback = "Сотовая сеть"
- return try {
-  val manager = getSystemService(android.telephony.TelephonyManager::class.java) ?: return fallback
-  val data = if (Build.VERSION.SDK_INT >= 30) {
-   val id = android.telephony.SubscriptionManager.getActiveDataSubscriptionId()
-   if (id < 0) return fallback
-   manager.createForSubscriptionId(id)
-  } else return fallback
-  when (data.dataNetworkType) {
-   1, 2, 4, 7, 11, 16 -> "2G"
-   3, 5, 6, 8, 9, 10, 12, 14, 15, 17 -> "3G"
-   13, 19 -> "4G/LTE"
-   20 -> "5G"
-   else -> fallback
-  }
- } catch (_: SecurityException) {
-  fallback
- } catch (_: UnsupportedOperationException) {
-  fallback
- } catch (_: IllegalStateException) {
-  fallback
- }
-}
-
 private val worldShapes = listOf(
  floatArrayOf(0.04f,0.23f,0.12f,0.13f,0.25f,0.16f,0.31f,0.27f,0.25f,0.38f,0.21f,0.40f,0.19f,0.52f,0.15f,0.43f,0.09f,0.36f),
  floatArrayOf(0.22f,0.48f,0.31f,0.52f,0.36f,0.62f,0.30f,0.78f,0.25f,0.91f,0.23f,0.74f,0.19f,0.59f),
@@ -95,8 +70,13 @@ object CoreEndpoints {
 }
 class MainActivity : ComponentActivity() {
  private var mapVisible by mutableStateOf(false)
+ private var phonePermissionGranted by mutableStateOf(false)
+ private val phonePermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+  phonePermissionGranted = granted
+ }
  override fun onResume() {
   super.onResume()
+  phonePermissionGranted = checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == android.content.pm.PackageManager.PERMISSION_GRANTED
   mapVisible = true
  }
  override fun onPause() {
@@ -421,9 +401,11 @@ class MainActivity : ComponentActivity() {
           Text("Выбранный сервер", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Text(selected?.let { ServerStore.label(it) } ?: if (servers.isEmpty()) "Нет серверов" else "Не выбран", modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLarge)
           var physicalNetwork by remember { mutableStateOf("—") }
-          LaunchedEffect(mapVisible) {
+          LaunchedEffect(mapVisible, phonePermissionGranted) {
            if (mapVisible) {
             val cm = getSystemService(android.net.ConnectivityManager::class.java)
+            val radio = CellularRadio(this@MainActivity)
+            try {
             while (true) {
              physicalNetwork = runCatching {
               val active = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
@@ -436,7 +418,7 @@ class MainActivity : ComponentActivity() {
               val types = physical.map {
                when {
                 it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-                it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> cellularGeneration()
+                it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> radio.label()
                 it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
                 else -> "Другая сеть"
                }
@@ -449,6 +431,7 @@ class MainActivity : ComponentActivity() {
              }.getOrDefault("Нет данных")
              kotlinx.coroutines.delay(2000)
             }
+            } finally { radio.close() }
            }
           }
           HorizontalDivider()
@@ -463,7 +446,14 @@ class MainActivity : ComponentActivity() {
              Text(if (vpnState == "Подключено") latencyMs?.let { "$it мс" } ?: "—" else "—", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
              IconButton(onClick = { responseInfo = true }, modifier = Modifier.semantics { contentDescription = "Информация об отклике VPN" }) { Text("ⓘ", style = MaterialTheme.typography.titleMedium) }
             }
-            Text(physicalNetwork, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+             Text(physicalNetwork, style = MaterialTheme.typography.titleMedium)
+             if (physicalNetwork == "Сотовая сеть" && !phonePermissionGranted) {
+              TextButton(onClick = { phonePermission.launch(android.Manifest.permission.READ_PHONE_STATE) }, contentPadding = PaddingValues(0.dp)) {
+               Text("Определить 4G/5G")
+              }
+             }
+            }
            }
           }
           if (responseInfo) androidx.compose.ui.window.Dialog(onDismissRequest = { responseInfo = false }) {
