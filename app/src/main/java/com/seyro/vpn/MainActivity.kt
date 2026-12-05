@@ -22,6 +22,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
@@ -272,9 +274,17 @@ class MainActivity : ComponentActivity() {
         com.seyro.vpn.account.AccountScreen(accountState, onTelegram = { val request = accountSession.begin(); accountSession.fail(request) }, onTariffs = { page = 7 }, onLogout = { accountSession.logout() }, onRetry = { accountSession.logout() })
        }
        0 -> {
-        Column(Modifier.fillMaxWidth()) {
-         Text("SEYRO VPN", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-         TextButton(onClick = { page = 6 }, modifier = Modifier.align(Alignment.End).fillMaxWidth()) { Text("Аккаунт") }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+         Text("SEYRO VPN", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+         FilledTonalIconButton(onClick = { page = 6 }, modifier = Modifier.size(48.dp)) {
+          val tint = MaterialTheme.colorScheme.primary
+          Canvas(Modifier.size(28.dp).semantics { contentDescription = "Аккаунт" }) {
+           val stroke = Stroke(2.dp.toPx())
+           drawCircle(tint, radius = size.width * 0.46f, style = stroke)
+           drawCircle(tint, radius = size.width * 0.13f, center = Offset(center.x, size.height * 0.34f), style = stroke)
+           drawArc(tint, 180f, 180f, false, Offset(size.width * 0.24f, size.height * 0.53f), androidx.compose.ui.geometry.Size(size.width * 0.52f, size.height * 0.43f), style = stroke)
+          }
+         }
         }
         val targetColor = when (vpnState) {
          "Подключено" -> androidx.compose.ui.graphics.Color(0xFF20D990)

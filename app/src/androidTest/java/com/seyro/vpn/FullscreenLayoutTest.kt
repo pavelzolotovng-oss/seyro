@@ -39,8 +39,8 @@ class FullscreenLayoutTest {
             rule.waitForIdle()
         }
         visible("SEYRO VPN")
-        visible("Аккаунт")
-        navigate("Аккаунт")
+        rule.onNodeWithContentDescription("Аккаунт").assertIsDisplayed().assertHasClickAction().performClick()
+        rule.waitForIdle()
         visible("Личный кабинет")
         visible("Продолжить через Telegram")
         navigate("Подписка")
