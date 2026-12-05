@@ -272,9 +272,9 @@ class MainActivity : ComponentActivity() {
         com.seyro.vpn.account.AccountScreen(accountState, onTelegram = { val request = accountSession.begin(); accountSession.fail(request) }, onTariffs = { page = 7 }, onLogout = { accountSession.logout() }, onRetry = { accountSession.logout() })
        }
        0 -> {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-         Text("SEYRO VPN", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-         TextButton(onClick = { page = 6 }) { Text("Аккаунт") }
+        Column(Modifier.fillMaxWidth()) {
+         Text("SEYRO VPN", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+         TextButton(onClick = { page = 6 }, modifier = Modifier.align(Alignment.End).fillMaxWidth()) { Text("Аккаунт") }
         }
         val targetColor = when (vpnState) {
          "Подключено" -> androidx.compose.ui.graphics.Color(0xFF20D990)
