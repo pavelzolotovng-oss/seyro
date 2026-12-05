@@ -32,7 +32,7 @@ fun AccountScreen(state: AccountState, onTelegram: () -> Unit, onTariffs: () -> 
             }
             is AccountState.Failure -> {
                 Text(state.message)
-                OutlinedButton(onClick = onRetry) { Text("Повторить") }
+                OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Повторить") }
             }
         }
     }
