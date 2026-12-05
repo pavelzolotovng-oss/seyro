@@ -351,6 +351,7 @@ class SeyroVpnService : VpnService() {
         monitor = worker.scheduleWithFixedDelay(tick, 30, 30, java.util.concurrent.TimeUnit.SECONDS)
         val manager = getSystemService(android.net.ConnectivityManager::class.java)
         val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            private val validation = mutableMapOf<android.net.Network, Boolean>()
             private fun changed() {
                 if (stopping || networkCallback !== this) return
                 networkTasks.schedule(this) {
@@ -358,9 +359,14 @@ class SeyroVpnService : VpnService() {
                 }
             }
             override fun onAvailable(network: android.net.Network) = changed()
-            override fun onLost(network: android.net.Network) = changed()
+            override fun onLost(network: android.net.Network) {
+                validation.remove(network)
+                changed()
+            }
             override fun onCapabilitiesChanged(network: android.net.Network, capabilities: android.net.NetworkCapabilities) {
-                if (capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) changed()
+                val validated = capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                val previous = validation.put(network, validated)
+                if (previous != validated) changed()
             }
         }
         val request = android.net.NetworkRequest.Builder()
