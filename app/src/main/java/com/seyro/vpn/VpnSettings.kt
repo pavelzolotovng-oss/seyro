@@ -22,7 +22,7 @@ fun SettingsCategory(title: String, content: @Composable ColumnScope.() -> Unit)
    }
    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     SeyroIcon(glyph, tint = MaterialTheme.colorScheme.primary)
-    Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
    }
    content()
   }
@@ -54,10 +54,10 @@ fun VpnSettings(context: Context, onAppRouting: () -> Unit, onTransportChanged: 
 private fun SettingChoice(prefs: android.content.SharedPreferences, key: String, label: String, options: List<String>, onChanged: () -> Unit = {}) {
  var value by remember { mutableStateOf(prefs.getString(key, options.first()) ?: options.first()) }
  var expanded by remember { mutableStateOf(false) }
- Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-  Text(label, modifier = Modifier.weight(1f))
+ Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  Text(label)
   Box {
-   OutlinedButton(onClick = { expanded = true }) { Text(value) }
+   OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text(value) }
    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
     options.forEach { option ->
      DropdownMenuItem(text = { Text(option) }, onClick = {
