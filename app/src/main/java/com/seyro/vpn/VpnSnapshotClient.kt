@@ -8,7 +8,7 @@ import android.os.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-internal data class VpnSnapshot(val phase: String, val connectedSince: Long, val routingStatus: String)
+internal data class VpnSnapshot(val phase: String, val connectedSince: Long, val routingStatus: String, val speed: TrafficStats.Speed? = null, val latencyMs: Long? = null)
 
 /** Main-thread-owned, read-only client. No VPN commands cross this bridge. */
 internal class VpnSnapshotClient(context: Context) {
@@ -69,7 +69,13 @@ internal class VpnSnapshotClient(context: Context) {
                     revision > 0 && epochs.accept(epoch, revision)) {
                     awaitingReply = false
                     handler.removeCallbacks(timeout)
-                    current.value = VpnSnapshot(phase, data.getLong("connectedSince"), routing)
+                    val speed = if (data.containsKey("downMbps") && data.containsKey("upMbps")) {
+                        val down = data.getDouble("downMbps")
+                        val up = data.getDouble("upMbps")
+                        if (down.isFinite() && up.isFinite() && down >= 0 && up >= 0) TrafficStats.Speed(down, up) else null
+                    } else null
+                    val latency = if (data.containsKey("latencyMs")) data.getLong("latencyMs").takeIf { it >= 0 } else null
+                    current.value = VpnSnapshot(phase, data.getLong("connectedSince"), routing, speed, latency)
                     handler.postDelayed(poll, 1000)
                 }
             }
