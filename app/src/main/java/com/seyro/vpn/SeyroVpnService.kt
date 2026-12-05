@@ -65,8 +65,16 @@ class SeyroVpnService : VpnService() {
     private val stopping: Boolean get() = stopRequested || commands.isClosed() || currentPhase() == VpnPhase.STOPPING
     private val commands = CommandGate()
     private val probeCancellation = ProbeCancellation()
-    private fun cancelProbe() {
-        probeCancellation.cancel { disconnect -> Thread { disconnect() }.start() }
+    private val probeCloseWorker = java.util.concurrent.Executors.newSingleThreadExecutor { task ->
+        Thread(task, "seyro-probe-close")
+    }
+    private val probeCloseLock = Any()
+    private fun cancelProbe() = synchronized(probeCloseLock) {
+        probeCancellation.cancel { disconnect -> probeCloseWorker.execute(disconnect) }
+    }
+    private fun sealProbeCloseWorker() = synchronized(probeCloseLock) {
+        cancelProbe()
+        probeCloseWorker.shutdown()
     }
     
     private var monitor: java.util.concurrent.ScheduledFuture<*>? = null
@@ -461,17 +469,19 @@ class SeyroVpnService : VpnService() {
         worker.execute {
             try {
                 shutdown()
+                sealProbeCloseWorker()
                 statsWorker.shutdownNow()
                 check(statsWorker.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)) { "Stats executor did not terminate" }
                 Log.i("SeyroVpnService", "onDestroy cleanup completed")
             } finally {
+                sealProbeCloseWorker()
                 statsWorker.shutdownNow()
                 worker.shutdown()
             }
         }
         }) return
         Thread({
-            if (!worker.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS) || !statsWorker.isTerminated) {
+            if (!worker.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS) || !statsWorker.isTerminated || !probeCloseWorker.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)) {
                 Log.e("SeyroVpnService", "Executor termination failed")
                 transition(VpnPhase.ERROR)
             } else if (currentPhase() != VpnPhase.ERROR) {
