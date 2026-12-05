@@ -24,6 +24,11 @@ class VpnSnapshotBridge : Service() {
                 putString("phase", SeyroVpnService.state.value)
                 putLong("connectedSince", SeyroVpnService.connectedSince.value)
                 putString("routingStatus", SeyroVpnService.routingStatus.value)
+                TrafficStats.speed.value?.let {
+                    putDouble("downMbps", it.down)
+                    putDouble("upMbps", it.up)
+                }
+                TunnelProbe.latencyMs.value?.let { putLong("latencyMs", it) }
             }
         }
         try {
