@@ -29,6 +29,7 @@ internal class VpnSnapshotClient(context: Context) {
         try {
             c.bound = app.bindService(Intent(app, VpnSnapshotBridge::class.java), c, Context.BIND_AUTO_CREATE)
             if (!c.bound) stop()
+            else handler.postDelayed(c.timeout, 5000)
         } catch (_: SecurityException) {
             stop()
         }
@@ -56,8 +57,9 @@ internal class VpnSnapshotClient(context: Context) {
         val death = IBinder.DeathRecipient { handler.post { lost() } }
         private fun lost() { if (connection === this) stop() }
         val timeout = Runnable { lost() }
+        private var awaitingReply = false
         private val reply = Messenger(Handler(Looper.getMainLooper()) { message ->
-            if (connection === this && message.what == VpnSnapshotBridge.SNAPSHOT &&
+            if (connection === this && awaitingReply && message.what == VpnSnapshotBridge.SNAPSHOT &&
                 message.sendingUid == app.applicationInfo.uid) {
                 val data = message.data
                 val phase = data.getString("phase")
@@ -65,6 +67,7 @@ internal class VpnSnapshotClient(context: Context) {
                 val revision = data.getLong("revision", -1)
                 if (phase != null && routing != null && data.containsKey("connectedSince") &&
                     revision > 0 && epochs.accept(epoch, revision)) {
+                    awaitingReply = false
                     handler.removeCallbacks(timeout)
                     current.value = VpnSnapshot(phase, data.getLong("connectedSince"), routing)
                     handler.postDelayed(poll, 1000)
@@ -75,8 +78,10 @@ internal class VpnSnapshotClient(context: Context) {
         val poll: Runnable = object : Runnable {
             override fun run() {
                 if (connection !== this@Connection) return
+                if (awaitingReply) return
                 val target = binder ?: return
                 try {
+                    awaitingReply = true
                     Messenger(target).send(Message.obtain(null, VpnSnapshotBridge.READ).apply { replyTo = reply })
                     handler.postDelayed(timeout, 5000)
                 } catch (_: RemoteException) { lost() }
@@ -84,6 +89,7 @@ internal class VpnSnapshotClient(context: Context) {
         }
         override fun onServiceConnected(name: ComponentName, service: IBinder) {
             if (connection !== this) return
+            awaitingReply = false
             binder = service
             try {
                 service.linkToDeath(death, 0)
