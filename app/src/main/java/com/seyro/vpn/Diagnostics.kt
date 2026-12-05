@@ -51,8 +51,8 @@ fun DiagnosticsScreen(context: Context) {
     LaunchedEffect(Unit) { Diagnostics.load(context) }
     Text("Журнал диагностики", style = MaterialTheme.typography.titleLarge)
     Text("Последние 200 событий. Хранится только на устройстве.")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(enabled = entries.isNotEmpty(), onClick = {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(modifier = Modifier.fillMaxWidth(), enabled = entries.isNotEmpty(), onClick = {
             context.getSystemService(ClipboardManager::class.java)
                 .setPrimaryClip(ClipData.newPlainText("SEYRO diagnostics", entries.joinToString("\n")))
             copied = true
