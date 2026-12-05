@@ -34,6 +34,7 @@ class UpdateDownloadService : Service() {
         if (release == null) { stopSelf(); return START_NOT_STICKY }
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Загрузка обновлений", NotificationManager.IMPORTANCE_LOW))
+        manager.cancel(ID + 1)
         startForeground(ID, notification("Загрузка APK"))
         state.value = State(release, true)
         Thread {
@@ -57,6 +58,14 @@ class UpdateDownloadService : Service() {
             } finally {
                 android.os.Handler(mainLooper).post {
                     stopForeground(STOP_FOREGROUND_REMOVE)
+                    if (state.value?.file != null) {
+                        val open = PendingIntent.getActivity(this, 1, Intent(this, com.seyro.vpn.MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                        manager.notify(ID + 1, Notification.Builder(this, CHANNEL)
+                            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                            .setContentTitle("SEYRO — обновление готово")
+                            .setContentText("Откройте приложение для установки")
+                            .setContentIntent(open).setAutoCancel(true).build())
+                    }
                     stopSelf()
                 }
             }
