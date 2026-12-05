@@ -1,0 +1,94 @@
+package com.seyro.vpn
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+internal data class VpnSnapshot(val phase: String, val connectedSince: Long, val routingStatus: String)
+
+/** Main-thread-owned, read-only client. No VPN commands cross this bridge. */
+internal class VpnSnapshotClient(context: Context) {
+    private val app = context.applicationContext
+    private val handler = Handler(Looper.getMainLooper())
+    private val epochs = VpnProcessEpoch()
+    private val current = MutableStateFlow<VpnSnapshot?>(null)
+    val snapshots: StateFlow<VpnSnapshot?> = current
+    private var connection: Connection? = null
+
+    private fun requireMain() = check(Looper.myLooper() == Looper.getMainLooper())
+
+    fun start() {
+        requireMain()
+        if (connection != null) return
+        val c = Connection(epochs.attach())
+        connection = c
+        try {
+            c.bound = app.bindService(Intent(app, VpnSnapshotBridge::class.java), c, Context.BIND_AUTO_CREATE)
+            if (!c.bound) stop()
+        } catch (_: SecurityException) {
+            stop()
+        }
+    }
+
+    fun stop() {
+        requireMain()
+        val c = connection ?: return
+        connection = null
+        epochs.detach(c.epoch)
+        current.value = null
+        handler.removeCallbacks(c.poll)
+        c.binder?.let { runCatching { it.unlinkToDeath(c.death, 0) } }
+        c.binder = null
+        if (c.bound) {
+            c.bound = false
+            app.unbindService(c)
+        }
+    }
+
+    private inner class Connection(val epoch: Long) : ServiceConnection {
+        var bound = false
+        var binder: IBinder? = null
+        val death = IBinder.DeathRecipient { handler.post { lost() } }
+        private fun lost() { if (connection === this) stop() }
+        private val reply = Messenger(Handler(Looper.getMainLooper()) { message ->
+            if (connection === this && message.what == VpnSnapshotBridge.SNAPSHOT &&
+                message.sendingUid == app.applicationInfo.uid) {
+                val data = message.data
+                val phase = data.getString("phase")
+                val routing = data.getString("routingStatus")
+                val revision = data.getLong("revision", -1)
+                if (phase != null && routing != null && data.containsKey("connectedSince") &&
+                    revision > 0 && epochs.accept(epoch, revision)) {
+                    current.value = VpnSnapshot(phase, data.getLong("connectedSince"), routing)
+                }
+            }
+            true
+        })
+        val poll = object : Runnable {
+            override fun run() {
+                if (connection !== this@Connection) return
+                val target = binder ?: return
+                try {
+                    Messenger(target).send(Message.obtain(null, VpnSnapshotBridge.READ).apply { replyTo = reply })
+                    handler.postDelayed(this, 1000)
+                } catch (_: RemoteException) { lost() }
+            }
+        }
+        override fun onServiceConnected(name: ComponentName, service: IBinder) {
+            if (connection !== this) return
+            binder = service
+            try {
+                service.linkToDeath(death, 0)
+                handler.removeCallbacks(poll)
+                handler.post(poll)
+            } catch (_: RemoteException) { lost() }
+        }
+        override fun onServiceDisconnected(name: ComponentName) = lost()
+        override fun onBindingDied(name: ComponentName) = lost()
+        override fun onNullBinding(name: ComponentName) = lost()
+    }
+}
