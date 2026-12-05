@@ -1,0 +1,43 @@
+package com.seyro.vpn
+
+import android.app.Service
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import android.os.RemoteException
+
+/** Read-only IPC boundary; keep in the VPN owner's process when isolation is enabled. */
+class VpnSnapshotBridge : Service() {
+    private var revision = 0L
+    private val endpoint = Messenger(Handler(Looper.getMainLooper()) { request ->
+        if (request.what != READ || request.sendingUid != applicationInfo.uid) {
+            return@Handler true
+        }
+        val reply = request.replyTo ?: return@Handler true
+        val snapshot = Message.obtain(null, SNAPSHOT).apply {
+            data = Bundle().apply {
+                putLong("revision", ++revision)
+                putString("phase", SeyroVpnService.state.value)
+                putLong("connectedSince", SeyroVpnService.connectedSince.value)
+                putString("routingStatus", SeyroVpnService.routingStatus.value)
+            }
+        }
+        try {
+            reply.send(snapshot)
+        } catch (_: RemoteException) {
+            // Client disappeared; no subscription or resource is retained.
+        }
+        true
+    })
+
+    override fun onBind(intent: Intent?): IBinder = endpoint.binder
+
+    companion object {
+        const val READ = 1
+        const val SNAPSHOT = 2
+    }
+}
