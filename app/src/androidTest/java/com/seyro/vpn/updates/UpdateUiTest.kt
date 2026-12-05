@@ -58,6 +58,8 @@ class UpdateUiTest {
         click("Проверить обновления")
         reveal("Скачать APK")
         click("Скачать APK", 60000)
+        val permission = device.wait(Until.findObject(By.pkg("com.google.android.permissioncontroller").res("com.google.android.permissioncontroller:id/permission_allow_button")), 3000)
+        permission?.click()
         val fileInBackground = java.io.File(context.cacheDir, "updates/seyro-$expected.apk")
         assertTrue("Cannot background SEYRO", device.pressHome())
         try {
@@ -72,9 +74,13 @@ class UpdateUiTest {
         } finally {
             device.wakeUp()
             device.executeShellCommand("wm dismiss-keyguard")
-            context.startActivity(launch)
+            device.executeShellCommand("am start -W -n " + requireNotNull(launch.component).flattenToString())
         }
         assertTrue("SEYRO did not return", device.wait(Until.hasObject(visible), 30000))
+        if (!device.hasObject(By.text("Проверить обновления"))) {
+            device.findObject(By.text("Настройки"))?.click()
+            reveal("Обновление готово к установке")
+        }
         val ready = By.text("Обновление готово к установке")
         // A published release download can be slow or transiently fail on hosted CI.
         // Retry only when the download button is enabled again; never bypass verification.
