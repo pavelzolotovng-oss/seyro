@@ -4,7 +4,21 @@ mkdir -p emulator-results
 # Fail closed on API errors. Only an absent channel or non-newer run uses a synthetic fixture.
 gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.tag_name == "seyro-alpha") | .assets[].name' > "$RUNNER_TEMP/channel-assets"
 if grep -Fxq version.json "$RUNNER_TEMP/channel-assets"; then
-  gh release download seyro-alpha --pattern version.json --output "$RUNNER_TEMP/baseline.json" --clobber
+  # The channel asset may be replaced concurrently by a publishing job.
+  # Retry the download, never bypass validation or silently use a synthetic APK.
+  download_release_asset() {
+    local tag="$1" pattern="$2" output="$3" attempt
+    for attempt in 1 2 3 4 5; do
+      if gh release download "$tag" --pattern "$pattern" --output "$output" --clobber; then
+        return 0
+      fi
+      rm -f "$output"
+      if [ "$attempt" -lt 5 ]; then sleep "$((attempt * 2))"; fi
+    done
+    echo "::error::Unable to download $pattern from $tag after 5 attempts" >&2
+    return 1
+  }
+  download_release_asset seyro-alpha version.json "$RUNNER_TEMP/baseline.json"
   code="$(jq -er '.versionCode | select(type == "number" and . >= 1 and floor == .)' "$RUNNER_TEMP/baseline.json")"
   if [ "$code" -lt "$SEYRO_VERSION_CODE" ]; then
     url="$(jq -er '.apkUrl' "$RUNNER_TEMP/baseline.json")"
@@ -14,7 +28,7 @@ if grep -Fxq version.json "$RUNNER_TEMP/channel-assets"; then
     asset="${url#"$prefix"}"
     [[ "$asset" =~ ^alpha-[0-9]+-[0-9]+/seyro\.apk$ ]]
     [[ "$hash" =~ ^[a-fA-F0-9]{64}$ ]]
-    gh release download "${asset%/*}" --pattern seyro.apk --output baseline.apk
+    download_release_asset "${asset%/*}" seyro.apk baseline.apk
     printf '%s  baseline.apk\n' "${hash,,}" | sha256sum -c -
     tools_dir="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
     "$tools_dir/apksigner" verify baseline.apk
