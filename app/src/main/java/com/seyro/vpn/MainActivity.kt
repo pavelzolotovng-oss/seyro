@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
    }
    runOnUiThread {
     busy = false
-    result.onSuccess { release = it; apk = null; status = if (it == null) "Установлена актуальная версия" else "Доступна версия " + it.versionName }
+    result.onSuccess { release = it; apk = null; status = if (it == null) "Установлена актуальная версия" else "" }
     result.onFailure { status = "Не удалось проверить обновления: " + (it.message ?: "неизвестная ошибка") }
    }
   }.start()
@@ -509,7 +509,7 @@ class MainActivity : ComponentActivity() {
         Text("Текущая версия: $installedVersion")
         Text("Номер сборки: $installedCode")
         release?.let { Text("Доступная версия: ${it.versionName} (сборка ${it.versionCode})") }
-        Text(status)
+        if (status.isNotBlank()) Text(status)
         if (downloading) {
          val fraction = progress
          if (fraction == null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
