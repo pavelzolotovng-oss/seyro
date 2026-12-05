@@ -69,6 +69,15 @@ object CoreEndpoints {
  const val SUBSCRIPTIONS = "https://sub.seyro.link"
 }
 class MainActivity : ComponentActivity() {
+ private var mapVisible by mutableStateOf(false)
+ override fun onResume() {
+  super.onResume()
+  mapVisible = true
+ }
+ override fun onPause() {
+  mapVisible = false
+  super.onPause()
+ }
  private var vpnMessage by mutableStateOf("")
  private var permissionPending by mutableStateOf(false)
  private val vpnPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
@@ -311,7 +320,7 @@ class MainActivity : ComponentActivity() {
           } else 0.65f
           androidx.compose.animation.AnimatedVisibility(vpnState == "Подключение…" || vpnState == "Отключение…") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
           val mapColor = MaterialTheme.colorScheme.primary
-          val animated = moving || vpnState == "Подключено"
+          val animated = mapVisible && (moving || vpnState == "Подключено")
           val sweep = if (animated) {
            val transition = rememberInfiniteTransition(label = "map and ring motion")
            val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(6500, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Restart), label = "travel")
@@ -321,16 +330,11 @@ class MainActivity : ComponentActivity() {
           val sparkCount = if (connected) 12 else 4
           val sparkColor = if (connected) Color(0xFF20D990) else mapColor
           val sparkPool = remember { worldDots.filter { kotlin.math.abs(it.x - 0.5f) > 0.25f }.shuffled() }
-          var sparkOffset by remember { mutableIntStateOf(0) }
-          val sparkPhase = remember { Animatable(0f) }
-          LaunchedEffect(connected, animated) {
-           sparkPhase.snapTo(0f)
-           while (animated) {
-            sparkPhase.snapTo(0f)
-            sparkPhase.animateTo(1f, tween(2400, easing = LinearEasing))
-            sparkOffset = (sparkOffset + sparkCount) % sparkPool.size
-           }
-          }
+          val sparkTransition = if (mapVisible) {
+           val transition = rememberInfiniteTransition(label = "map sparks")
+           transition.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "spark glow")
+          } else null
+          val sparkPhase = sparkTransition?.value ?: 0f
           Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
            Canvas(Modifier.fillMaxSize()) {
             val mapHeight = minOf(size.height, size.width * 0.52f * 1.08f)
@@ -342,8 +346,8 @@ class MainActivity : ComponentActivity() {
              drawCircle(mapColor.copy(alpha = 0.18f + 0.30f * wave), radius = (0.85f + 0.25f * wave).dp.toPx(), center = Offset(left + dot.x * mapWidth, top + dot.y * mapHeight))
             }
             repeat(sparkCount) { index ->
-             val dot = sparkPool[(sparkOffset + index) % sparkPool.size]
-             val phase = ((sparkPhase.value - index.toFloat() / sparkCount * 0.35f) / 0.65f).coerceIn(0f, 1f)
+             val dot = sparkPool[index % sparkPool.size]
+             val phase = ((sparkPhase - index.toFloat() / sparkCount * 0.35f) / 0.65f).coerceIn(0f, 1f)
              val glow = kotlin.math.sin(phase * Math.PI).toFloat().coerceIn(0f, 1f)
              if (glow > 0f) {
               val point = Offset(left + dot.x * mapWidth, top + dot.y * mapHeight)
