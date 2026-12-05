@@ -145,24 +145,18 @@ class MainActivity : ComponentActivity() {
   val item = release ?: return
   if (busy) return
   busy = true
-  status = "Загрузка..."
   downloading = true
-  progress = null
-  Thread {
-   val result = runCatching { ApkDownloader.download(applicationContext, item) { bytes, total ->
-    runOnUiThread {
-     progress = if (total > 0) (bytes.toFloat() / total).coerceIn(0f, 1f) else null
-     status = "Загружено: ${bytes / 1024} КБ"
-    }
-   } }
-   runOnUiThread {
-    busy = false
-    downloading = false
-    progress = null
-    result.onSuccess { apk = it; status = "Обновление готово к установке" }
-    result.onFailure { status = "Ошибка обновления: " + (it.message ?: it.javaClass.simpleName) }
-   }
-  }.start()
+  status = "Загрузка..."
+  try {
+   val metadata = org.json.JSONObject().put("versionCode", item.versionCode)
+    .put("versionName", item.versionName).put("apkUrl", item.apkUrl).put("sha256", item.sha256)
+   androidx.core.content.ContextCompat.startForegroundService(this,
+    android.content.Intent(this, UpdateDownloadService::class.java).putExtra("metadata", metadata.toString()))
+  } catch (e: Exception) {
+   busy = false
+   downloading = false
+   status = "Ошибка обновления: " + e.message
+  }
  }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
@@ -173,6 +167,22 @@ class MainActivity : ComponentActivity() {
   val installedCode = if (Build.VERSION.SDK_INT >= 28) installedInfo.longVersionCode else installedInfo.versionCode.toLong()
   val installedVersion = installedInfo.versionName ?: "—"
   setContent {
+   LaunchedEffect(Unit) {
+    UpdateDownloadService.state.collect { result ->
+     if (result != null) {
+      release = result.release
+      busy = result.running
+      downloading = result.running
+      progress = if (result.running && result.total > 0) (result.bytes.toFloat() / result.total).coerceIn(0f, 1f) else null
+      apk = result.file
+      status = when {
+       result.running -> "Загружено: ${result.bytes / 1024} КБ"
+       result.file != null -> "Обновление готово к установке"
+       else -> "Ошибка обновления: " + result.error
+      }
+     }
+    }
+   }
    val prefs = remember { getSharedPreferences("vpn_settings", MODE_PRIVATE) }
    val vpnState by SeyroVpnService.state.collectAsState()
    val speed by TrafficStats.speed.collectAsState()
