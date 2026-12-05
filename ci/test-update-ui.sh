@@ -96,3 +96,6 @@ fi
 echo "Stable SEYRO process: $pid" | tee -a emulator-results/relaunch.txt
 adb shell am instrument -w -e class com.seyro.vpn.updates.UpgradeTest#verifyUpgrade -e expectedCode "$code" com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/ui-persistence.txt
 grep -F 'OK (1 test)' emulator-results/ui-persistence.txt
+
+adb shell am instrument -w -e class com.seyro.vpn.PowerButtonLayoutTest com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-results/power-label-layout.txt
+grep -F 'OK (1 test)' emulator-results/power-label-layout.txt
