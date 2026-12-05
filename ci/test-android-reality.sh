@@ -69,7 +69,13 @@ stage() {
   local limit="${2:-210}"
   for i in $(seq 1 "$limit"); do
     grep -Fq "SEYRO_REALITY_STAGE,$1" "$report" && return
-    kill -0 "$test_pid" || { cat "$report"; return 1; }
+    if ! kill -0 "$test_pid" 2>/dev/null; then
+      # Instrumentation may finish between the first grep and the liveness check.
+      # Re-read its final output before declaring a missing stage.
+      grep -Fq "SEYRO_REALITY_STAGE,$1" "$report" && return 0
+      cat "$report"
+      return 1
+    fi
     sleep 1
   done
   cat "$report"
