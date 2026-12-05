@@ -153,7 +153,7 @@ jobs:
           target: google_apis
           disable-animations: true
           force-avd-creation: true
-          script: bash ci/test-upgrade.sh && bash ci/test-update-ui.sh
+          script: bash ci/test-upgrade.sh && bash ci/test-update-ui.sh && adb install -r -t upgrade-test.apk && bash ci/test-fullscreen-ui.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
