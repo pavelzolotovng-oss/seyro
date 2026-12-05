@@ -419,7 +419,7 @@ class MainActivity : ComponentActivity() {
           }
          }
         }
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
            Column(Modifier.weight(1f)) { Text("↓ Загрузка", style = MaterialTheme.typography.labelMedium); Text(speedText(speed?.down), style = MaterialTheme.typography.titleMedium) }
