@@ -49,6 +49,27 @@ class FullscreenLayoutTest {
         navigate("Настройки")
         visible("Проверить обновления")
         visible("Журнал диагностики")
+        navigate("Исключения приложений")
+        val pm = rule.activity.packageManager
+        val apps = pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0)
+            .map { it.activityInfo.packageName }.filter { it != rule.activity.packageName }.distinct()
+        assertTrue("No launcher apps available for icon test", apps.isNotEmpty())
+        val pkg = apps.first()
+        rule.onNodeWithText("Поиск приложения").performTextInput(pkg)
+        rule.waitUntil(10000) { rule.onAllNodesWithTag("app-icon:$pkg", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("app-icon:$pkg", useUnmergedTree = true).assertIsDisplayed()
+        val prefs = rule.activity.getSharedPreferences("vpn_settings", android.content.Context.MODE_PRIVATE)
+        val before = prefs.getStringSet("excluded_apps", emptySet())!!.toSet()
+        val checkbox = rule.onNodeWithTag("app-exclusion:$pkg")
+        try {
+            checkbox.performClick()
+            rule.runOnIdle { assertEquals(pkg !in before, pkg in prefs.getStringSet("excluded_apps", emptySet())!!) }
+            checkbox.performClick()
+            rule.runOnIdle { assertEquals(before, prefs.getStringSet("excluded_apps", emptySet())) }
+        } finally {
+            prefs.edit().putStringSet("excluded_apps", before).commit()
+        }
+        navigate("Назад к настройкам")
         navigate("Журнал диагностики")
         visible("Копировать")
         visible("Очистить")

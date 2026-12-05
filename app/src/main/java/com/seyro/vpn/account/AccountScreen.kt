@@ -20,7 +20,9 @@ fun AccountScreen(state: AccountState, onTelegram: () -> Unit, onTariffs: () -> 
         when (state) {
             AccountState.SignedOut -> {
                 Text("Войдите или зарегистрируйтесь через Telegram")
-                Button(onClick = onTelegram, modifier = Modifier.fillMaxWidth()) { Text("Продолжить через Telegram") }
+                Button(onClick = onTelegram, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
+                    Text("Продолжить через Telegram", modifier = Modifier.fillMaxWidth(), softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
             }
             AccountState.Loading -> CircularProgressIndicator()
             is AccountState.SignedIn -> {

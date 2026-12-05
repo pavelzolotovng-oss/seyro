@@ -17,6 +17,7 @@ import android.util.LruCache
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 
 @Composable
 fun AppRouting(context: Context, modifier: Modifier = Modifier) {
@@ -51,14 +52,14 @@ fun AppRouting(context: Context, modifier: Modifier = Modifier) {
    }
    Box(Modifier.size(40.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
     val image = bitmap
-    if (image != null) Image(image.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
+    if (image != null) Image(image.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize().testTag("app-icon:$pkg"))
     else SeyroIcon(SeyroGlyph.SETTINGS, tint = MaterialTheme.colorScheme.onSurfaceVariant)
    }
    Column(Modifier.weight(1f)) {
     Text(label)
     Text(pkg, style = MaterialTheme.typography.bodySmall)
    }
-   Checkbox(checked = pkg in selected, onCheckedChange = { checked ->
+   Checkbox(modifier = Modifier.testTag("app-exclusion:$pkg"), checked = pkg in selected, onCheckedChange = { checked ->
     selected = if (checked) selected + pkg else selected - pkg
     prefs.edit().putStringSet("excluded_apps", selected).apply()
    })
