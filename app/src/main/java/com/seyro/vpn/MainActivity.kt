@@ -39,6 +39,31 @@ import java.io.File
 
 
 // Stylized, offline continent silhouettes in normalized equirectangular coordinates.
+private fun android.content.Context.cellularGeneration(): String {
+ val fallback = "Сотовая сеть"
+ return try {
+  val manager = getSystemService(android.telephony.TelephonyManager::class.java) ?: return fallback
+  val data = if (Build.VERSION.SDK_INT >= 30) {
+   val id = android.telephony.SubscriptionManager.getActiveDataSubscriptionId()
+   if (id < 0) return fallback
+   manager.createForSubscriptionId(id)
+  } else return fallback
+  when (data.dataNetworkType) {
+   1, 2, 4, 7, 11, 16 -> "2G"
+   3, 5, 6, 8, 9, 10, 12, 14, 15, 17 -> "3G"
+   13, 19 -> "4G/LTE"
+   20 -> "5G"
+   else -> fallback
+  }
+ } catch (_: SecurityException) {
+  fallback
+ } catch (_: UnsupportedOperationException) {
+  fallback
+ } catch (_: IllegalStateException) {
+  fallback
+ }
+}
+
 private val worldShapes = listOf(
  floatArrayOf(0.04f,0.23f,0.12f,0.13f,0.25f,0.16f,0.31f,0.27f,0.25f,0.38f,0.21f,0.40f,0.19f,0.52f,0.15f,0.43f,0.09f,0.36f),
  floatArrayOf(0.22f,0.48f,0.31f,0.52f,0.36f,0.62f,0.30f,0.78f,0.25f,0.91f,0.23f,0.74f,0.19f,0.59f),
@@ -411,7 +436,7 @@ class MainActivity : ComponentActivity() {
               val types = physical.map {
                when {
                 it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-                it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "Мобильная сеть"
+                it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> cellularGeneration()
                 it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
                 else -> "Другая сеть"
                }
