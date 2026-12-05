@@ -70,13 +70,8 @@ object CoreEndpoints {
 }
 class MainActivity : ComponentActivity() {
  private var mapVisible by mutableStateOf(false)
- private var phonePermissionGranted by mutableStateOf(false)
- private val phonePermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
-  phonePermissionGranted = granted
- }
  override fun onResume() {
   super.onResume()
-  phonePermissionGranted = checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == android.content.pm.PackageManager.PERMISSION_GRANTED
   mapVisible = true
  }
  override fun onPause() {
@@ -401,37 +396,34 @@ class MainActivity : ComponentActivity() {
           Text("Выбранный сервер", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Text(selected?.let { ServerStore.label(it) } ?: if (servers.isEmpty()) "Нет серверов" else "Не выбран", modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLarge)
           var physicalNetwork by remember { mutableStateOf("—") }
-          LaunchedEffect(mapVisible, phonePermissionGranted) {
+          LaunchedEffect(mapVisible) {
            if (mapVisible) {
             val cm = getSystemService(android.net.ConnectivityManager::class.java)
-            val radio = CellularRadio(this@MainActivity)
-            try {
             while (true) {
              physicalNetwork = runCatching {
               val active = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
               val physical = if (active != null && active.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) listOf(active)
                else cm.allNetworks.mapNotNull { cm.getNetworkCapabilities(it) }.filter {
                 it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
-                it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
                }
               val types = physical.map {
                when {
                 it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-                it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> radio.label()
+                it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "Сотовая связь"
                 it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
                 else -> "Другая сеть"
                }
               }.distinct()
               when {
-               types.isEmpty() -> "Нет данных"
+               types.isEmpty() -> "Нет сети"
+               physical.none { it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) } -> "Без интернета"
                types.size == 1 -> types.single()
                else -> "Несколько сетей"
               }
              }.getOrDefault("Нет данных")
              kotlinx.coroutines.delay(2000)
             }
-            } finally { radio.close() }
            }
           }
           HorizontalDivider()
@@ -448,11 +440,6 @@ class MainActivity : ComponentActivity() {
             }
             Column(Modifier.weight(1f)) {
              Text(physicalNetwork, style = MaterialTheme.typography.titleMedium)
-             if (physicalNetwork == "Сотовая сеть" && !phonePermissionGranted) {
-              TextButton(onClick = { phonePermission.launch(android.Manifest.permission.READ_PHONE_STATE) }, contentPadding = PaddingValues(0.dp)) {
-               Text("Определить 4G/5G")
-              }
-             }
             }
            }
           }
