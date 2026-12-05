@@ -221,7 +221,7 @@ class MainActivity : ComponentActivity() {
     Scaffold(bottomBar = {
      NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
       listOf("Главная", "Серверы", "Подписка", "Настройки").forEachIndexed { i, name ->
-       NavigationBarItem(selected = page == i || (page in 4..5 && i == 3), onClick = { page = i }, icon = { SeyroIcon(listOf(SeyroGlyph.HOME, SeyroGlyph.SERVERS, SeyroGlyph.SUBSCRIPTION, SeyroGlyph.SETTINGS)[i]) }, label = { Text(name) })
+       NavigationBarItem(selected = page == i || (page in 4..5 && i == 3), onClick = { page = i }, icon = { SeyroIcon(listOf(SeyroGlyph.HOME, SeyroGlyph.SERVERS, SeyroGlyph.SUBSCRIPTION, SeyroGlyph.SETTINGS)[i]) }, label = { PowerButtonLabel(name) })
       }
      }
     }) { padding ->
@@ -259,7 +259,7 @@ class MainActivity : ComponentActivity() {
        }
        0 -> {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-         Text("SEYRO VPN", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+         Text("SEYRO VPN", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
          TextButton(onClick = { page = 6 }) { Text("Аккаунт") }
         }
         val targetColor = when (vpnState) {
@@ -377,10 +377,10 @@ class MainActivity : ComponentActivity() {
             colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
            ) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               Text("ⓘ", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineSmall)
-              Text("Отклик через VPN", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge)
+              Text("Отклик через VPN", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge)
              }
              HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
              Text("Время получения HTTPS-ответа от внешнего ресурса через VPN с учётом DNS и установки соединения. Чем меньше значение, тем быстрее отклик соединения.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -392,9 +392,9 @@ class MainActivity : ComponentActivity() {
         }
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-           Column { Text("↓ Загрузка", style = MaterialTheme.typography.labelMedium); Text(speedText(speed?.down), style = MaterialTheme.typography.titleMedium) }
-           Column { Text("↑ Отдача", style = MaterialTheme.typography.labelMedium); Text(speedText(speed?.up), style = MaterialTheme.typography.titleMedium) }
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+           Column(Modifier.weight(1f)) { Text("↓ Загрузка", style = MaterialTheme.typography.labelMedium); Text(speedText(speed?.down), style = MaterialTheme.typography.titleMedium) }
+           Column(Modifier.weight(1f)) { Text("↑ Отдача", style = MaterialTheme.typography.labelMedium); Text(speedText(speed?.up), style = MaterialTheme.typography.titleMedium) }
           }
           HorizontalDivider()
           Text("Время соединения: " + if (connectedSince > 0L) String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", elapsed / 3600, elapsed / 60 % 60, elapsed % 60) else "—", style = MaterialTheme.typography.bodyMedium)
@@ -464,7 +464,7 @@ class MainActivity : ComponentActivity() {
              val delay = serverChecks[link]
              val checked = serverChecks.containsKey(link)
              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-              Text(if (!checked) { if (checkingServers) "Проверка…" else "Не проверен" } else if (delay != null) "● Доступен" else "● Недоступен", style = MaterialTheme.typography.labelSmall, color = if (!checked) MaterialTheme.colorScheme.onSurfaceVariant else if (delay != null) Color(0xFF20B980) else MaterialTheme.colorScheme.error)
+              Text(if (!checked) { if (checkingServers) "Проверка…" else "Не проверен" } else if (delay != null) "● Доступен" else "● Недоступен", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = if (!checked) MaterialTheme.colorScheme.onSurfaceVariant else if (delay != null) Color(0xFF20B980) else MaterialTheme.colorScheme.error)
               Text(delay?.let { "$it мс" } ?: "—", style = MaterialTheme.typography.labelMedium)
              }
             }
