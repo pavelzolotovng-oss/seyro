@@ -395,10 +395,51 @@ class MainActivity : ComponentActivity() {
          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text("Выбранный сервер", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Text(selected?.let { ServerStore.label(it) } ?: if (servers.isEmpty()) "Нет серверов" else "Не выбран", modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLarge)
+          var physicalNetwork by remember { mutableStateOf("—") }
+          LaunchedEffect(mapVisible) {
+           if (mapVisible) {
+            val cm = getSystemService(android.net.ConnectivityManager::class.java)
+            while (true) {
+             physicalNetwork = runCatching {
+              val active = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+              val physical = if (active != null && active.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) listOf(active)
+               else cm.allNetworks.mapNotNull { cm.getNetworkCapabilities(it) }.filter {
+                it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+               }
+              val types = physical.map {
+               when {
+                it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "Мобильная сеть"
+                it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+                else -> "Другая сеть"
+               }
+              }.distinct()
+              when {
+               types.isEmpty() -> "Нет данных"
+               types.size == 1 -> types.single()
+               else -> "Несколько сетей"
+              }
+             }.getOrDefault("Нет данных")
+             kotlinx.coroutines.delay(2000)
+            }
+           }
+          }
+          HorizontalDivider()
           var responseInfo by remember { mutableStateOf(false) }
-          Row(verticalAlignment = Alignment.CenterVertically) {
-           Text("Отклик через VPN: " + (if (vpnState == "Подключено") latencyMs?.let { "$it мс" } ?: "—" else "—"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-           IconButton(onClick = { responseInfo = true }) { Text("ⓘ", style = MaterialTheme.typography.titleMedium) }
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+           Column(Modifier.weight(1f)) {
+            Text("Отклик через VPN", style = MaterialTheme.typography.labelMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+             Text(if (vpnState == "Подключено") latencyMs?.let { "$it мс" } ?: "—" else "—", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+             IconButton(onClick = { responseInfo = true }, modifier = Modifier.semantics { contentDescription = "Информация об отклике VPN" }) { Text("ⓘ", style = MaterialTheme.typography.titleMedium) }
+            }
+           }
+           Column(Modifier.weight(1f)) {
+            Text("Текущая сеть", style = MaterialTheme.typography.labelMedium)
+            Text(physicalNetwork, style = MaterialTheme.typography.titleMedium)
+           }
           }
           if (responseInfo) androidx.compose.ui.window.Dialog(onDismissRequest = { responseInfo = false }) {
            OutlinedCard(
