@@ -307,6 +307,14 @@ class SeyroVpnService : VpnService() {
             val initialPhase = currentPhase()
             if (!stopping && initialPhase in setOf(VpnPhase.CONNECTED, VpnPhase.UNREACHABLE)) {
                 try {
+                    val connectivity = getSystemService(android.net.ConnectivityManager::class.java)
+                    val physical = connectivity.allNetworks.filter { network ->
+                        val caps = connectivity.getNetworkCapabilities(network)
+                        caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    }
+                    // Only use an unambiguous physical network; do not guess during overlap.
+                    recovery.observeNetwork(physical.singleOrNull()?.networkHandle)
                     var reachable = XrayEngine.running() && TunnelProbe.check(this, probeCancellation) { stopping }
                     if (currentPhase() == initialPhase && recovery.shouldRetry(reachable, reconnect, stopping, android.os.SystemClock.elapsedRealtime())) {
                         Diagnostics.record(this, Diagnostics.Event.RECONNECT)
