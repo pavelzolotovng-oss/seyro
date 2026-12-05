@@ -24,7 +24,7 @@ class FullscreenLayoutTest {
                 else Configuration.UI_MODE_NIGHT_NO, c.uiMode and Configuration.UI_MODE_NIGHT_MASK)
         }
         fun visible(text: String) {
-            val node = rule.onNodeWithText(text)
+            val node = rule.onNodeWithText(text, useUnmergedTree = true)
             node.performScrollTo()
             node.assertIsDisplayed()
             val layouts = mutableListOf<TextLayoutResult>()
@@ -44,7 +44,8 @@ class FullscreenLayoutTest {
         visible("Личный кабинет")
         visible("Продолжить через Telegram")
         navigate("Подписка")
-        visible("Зарегистрироваться")
+        val saved = rule.onAllNodesWithText("Обновить подписку").fetchSemanticsNodes().isNotEmpty()
+        visible(if (saved) "Обновить подписку" else "Сохранить")
         navigate("Настройки")
         visible("Проверить обновления")
         visible("Журнал диагностики")
