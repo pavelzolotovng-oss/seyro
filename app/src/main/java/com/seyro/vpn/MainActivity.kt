@@ -216,7 +216,7 @@ class MainActivity : ComponentActivity() {
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     val accountSession = remember { com.seyro.vpn.account.AccountSession() }
     val observedTariffs = accountSession.tariffFlow.collectAsState()
-    var accountState by remember { mutableStateOf(accountSession.state) }
+    val accountState by accountSession.stateFlow.collectAsState()
     androidx.activity.compose.BackHandler(enabled = page != 0) { page = if (page == 7) 6 else if (page in 4..5) 3 else 0 }
     Scaffold(bottomBar = {
      NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
@@ -255,7 +255,7 @@ class MainActivity : ComponentActivity() {
                loading = loading, error = error, onRetry = { retry++ })
        }
        6 -> {
-        com.seyro.vpn.account.AccountScreen(accountState, onTelegram = { val request = accountSession.begin(); accountSession.fail(request); accountState = accountSession.state }, onTariffs = { page = 7 }, onLogout = { accountSession.logout(); accountState = accountSession.state }, onRetry = { accountSession.logout(); accountState = accountSession.state })
+        com.seyro.vpn.account.AccountScreen(accountState, onTelegram = { val request = accountSession.begin(); accountSession.fail(request) }, onTariffs = { page = 7 }, onLogout = { accountSession.logout() }, onRetry = { accountSession.logout() })
        }
        0 -> {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
