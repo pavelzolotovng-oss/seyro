@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+# Keep the live Development channel unchanged throughout the update UI test.
+# GitHub may replace pending runs, but never interrupt an active run.
+concurrency:
+  group: seyro-development-channel-validation
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
