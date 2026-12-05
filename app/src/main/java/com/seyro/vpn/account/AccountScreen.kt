@@ -15,8 +15,8 @@ sealed interface AccountState {
 
 @Composable
 fun AccountScreen(state: AccountState, onTelegram: () -> Unit, onTariffs: () -> Unit, onLogout: () -> Unit, onRetry: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Личный кабинет", style = MaterialTheme.typography.headlineSmall)
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Личный кабинет", modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLarge, softWrap = true)
         when (state) {
             AccountState.SignedOut -> {
                 Text("Войдите или зарегистрируйтесь через Telegram")
