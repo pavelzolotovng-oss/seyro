@@ -347,10 +347,11 @@ class MainActivity : ComponentActivity() {
           }, enabled = !permissionPending && vpnState != "Отключение…" ,
            interactionSource = interaction,
            modifier = Modifier.size(136.dp).graphicsLayer { val breathing = if (animated) 1f + 0.025f * pulse else 1f; scaleX = scale * breathing; scaleY = scale * breathing }, shape = androidx.compose.foundation.shape.CircleShape,
+           contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = indicator)) {
            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SeyroIcon(SeyroGlyph.POWER, Modifier.size(38.dp))
-            Text(if (active) "Отключить" else if (selected == null) "Настроить" else "Подключить")
+            PowerButtonLabel(if (active) "Отключить" else if (selected == null) "Настроить" else "Подключить")
            }
           }
           }
