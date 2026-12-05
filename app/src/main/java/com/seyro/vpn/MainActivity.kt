@@ -313,8 +313,9 @@ class MainActivity : ComponentActivity() {
           val sparkPool = remember { worldDots.filter { kotlin.math.abs(it.x - 0.5f) > 0.25f }.shuffled() }
           var sparkOffset by remember { mutableIntStateOf(0) }
           val sparkPhase = remember { Animatable(0f) }
-          LaunchedEffect(connected) {
-           while (true) {
+          LaunchedEffect(connected, animated) {
+           sparkPhase.snapTo(0f)
+           while (animated) {
             sparkPhase.snapTo(0f)
             sparkPhase.animateTo(1f, tween(2400, easing = LinearEasing))
             sparkOffset = (sparkOffset + sparkCount) % sparkPool.size
