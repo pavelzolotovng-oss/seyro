@@ -351,6 +351,9 @@ class SeyroVpnService : VpnService() {
             }
             override fun onAvailable(network: android.net.Network) = changed()
             override fun onLost(network: android.net.Network) = changed()
+            override fun onCapabilitiesChanged(network: android.net.Network, capabilities: android.net.NetworkCapabilities) {
+                if (capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) changed()
+            }
         }
         val request = android.net.NetworkRequest.Builder()
             .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
