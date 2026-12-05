@@ -10,7 +10,10 @@ cleanup() {
 }
 trap cleanup EXIT
 adb shell wm density 160
-for width in 320 360 412 600 840; do
+widths=("$@")
+if [ "${#widths[@]}" -eq 0 ]; then widths=(320 360 412 600 840); fi
+for width in "${widths[@]}"; do
+  case "$width" in 320|360|412|600|840) ;; *) exit 1 ;; esac
   adb shell wm size "${width}x900"
   for scale in 1.0 1.15 1.3 1.5 2.0; do
     adb shell settings put system font_scale "$scale"
@@ -26,4 +29,4 @@ for width in 320 360 412 600 840; do
     done
   done
 done
-test "$(find emulator-results/fullscreen -name '*.txt' | wc -l)" -eq 100
+test "$(find emulator-results/fullscreen -name '*.txt' | wc -l)" -eq "$((20 * ${#widths[@]}))"
