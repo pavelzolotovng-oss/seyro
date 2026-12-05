@@ -481,8 +481,11 @@ class SeyroVpnService : VpnService() {
         }
         }) return
         Thread({
-            if (!worker.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS) || !statsWorker.isTerminated || !probeCloseWorker.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)) {
-                Log.e("SeyroVpnService", "Executor termination failed")
+            val workerStopped = worker.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS)
+            val statsStopped = statsWorker.isTerminated
+            val probeStopped = probeCloseWorker.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)
+            if (!workerStopped || !statsStopped || !probeStopped) {
+                Log.e("SeyroVpnService", "Executor termination failed: worker=$workerStopped stats=$statsStopped probe=$probeStopped")
                 transition(VpnPhase.ERROR)
             } else if (currentPhase() != VpnPhase.ERROR) {
                 transition(VpnPhase.STOPPING)
