@@ -28,6 +28,8 @@ dependencies {
  implementation("io.grpc:grpc-stub:1.70.0")
  implementation("com.google.protobuf:protobuf-javalite:3.25.5")
  implementation(files("libs/libxray.aar"))
+ androidTestImplementation(platform("androidx.compose:compose-bom:2025.02.00"))
+ androidTestImplementation("androidx.compose.ui:ui-test-junit4")
  androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
  androidTestImplementation("androidx.test:runner:1.6.2")
  androidTestImplementation("androidx.test.ext:junit:1.2.1")
