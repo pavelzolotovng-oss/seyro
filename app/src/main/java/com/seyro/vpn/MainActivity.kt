@@ -329,12 +329,23 @@ class MainActivity : ComponentActivity() {
           val connected = vpnState == "Подключено"
           val sparkCount = if (connected) 12 else 4
           val sparkColor = if (connected) Color(0xFF20D990) else mapColor
-          val sparkPool = remember { worldDots.filter { kotlin.math.abs(it.x - 0.5f) > 0.25f }.shuffled() }
+          val sparkCandidates = remember { worldDots.filter { kotlin.math.abs(it.x - 0.5f) > 0.25f } }
+          var sparkPool by remember { mutableStateOf(sparkCandidates.shuffled().take(12)) }
           val sparkTransition = if (mapVisible) {
            val transition = rememberInfiniteTransition(label = "map sparks")
            transition.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "spark glow")
           } else null
           val sparkPhase = sparkTransition?.value ?: 0f
+          LaunchedEffect(sparkTransition, connected) {
+           if (sparkTransition != null) {
+            sparkPool = sparkCandidates.shuffled().take(12)
+            var previous = sparkTransition.value
+            snapshotFlow { sparkTransition.value }.collect { phase ->
+             if (phase < previous) sparkPool = sparkCandidates.shuffled().take(12)
+             previous = phase
+            }
+           }
+          }
           Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
            Canvas(Modifier.fillMaxSize()) {
             val mapHeight = minOf(size.height, size.width * 0.52f * 1.08f)
