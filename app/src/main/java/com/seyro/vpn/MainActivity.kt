@@ -453,17 +453,17 @@ class MainActivity : ComponentActivity() {
           }
           HorizontalDivider()
           var responseInfo by remember { mutableStateOf(false) }
-          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-           Column(Modifier.weight(1f)) {
-            Text("Отклик через VPN", style = MaterialTheme.typography.labelMedium)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+          Column {
+           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Отклик через VPN", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+            Text("Текущая сеть", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+           }
+           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
              Text(if (vpnState == "Подключено") latencyMs?.let { "$it мс" } ?: "—" else "—", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
              IconButton(onClick = { responseInfo = true }, modifier = Modifier.semantics { contentDescription = "Информация об отклике VPN" }) { Text("ⓘ", style = MaterialTheme.typography.titleMedium) }
             }
-           }
-           Column(Modifier.weight(1f)) {
-            Text("Текущая сеть", style = MaterialTheme.typography.labelMedium)
-            Text(physicalNetwork, style = MaterialTheme.typography.titleMedium)
+            Text(physicalNetwork, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
            }
           }
           if (responseInfo) androidx.compose.ui.window.Dialog(onDismissRequest = { responseInfo = false }) {
