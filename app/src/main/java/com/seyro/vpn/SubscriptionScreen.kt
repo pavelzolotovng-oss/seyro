@@ -151,7 +151,7 @@ fun SubscriptionScreen(context: Context) {
    HorizontalDivider()
    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Text("Действует до", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-    Text(date ?: "—", style = MaterialTheme.typography.bodySmall)
+    Text(date ?: "—", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
    }
   }
   SubscriptionPanel {
@@ -187,14 +187,14 @@ fun SubscriptionScreen(context: Context) {
    HorizontalDivider()
    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Text("Последнее обновление", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-    Text(if (updated > 0L) java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(updated)) else "—", style = MaterialTheme.typography.bodySmall)
+    Text(if (updated > 0L) java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(updated)) else "—", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
    }
   }
  }
 
  if (!saved) {
  OutlinedTextField(value = url, onValueChange = { url = it; message = ""; invalid = false },
-  label = { Text("Ссылка подписки") }, singleLine = true, isError = invalid,
+  label = { Text("Ссылка подписки") }, singleLine = false, maxLines = 3, isError = invalid,
   visualTransformation = PasswordVisualTransformation(),
   keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
   modifier = Modifier.fillMaxWidth())
