@@ -13,7 +13,8 @@ if [ "$code" -le 1 ]; then
 fi
 adb uninstall com.seyro.vpn.test
 adb uninstall com.seyro.vpn
-adb install baseline.apk
+test -s ui-baseline.apk
+adb install ui-baseline.apk
 installed="$(adb shell dumpsys package com.seyro.vpn | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | sed -n '1p' | tr -d '\r')"
 echo "UI baseline installed=$installed expected=$code"
 test "$installed" = "$code"
