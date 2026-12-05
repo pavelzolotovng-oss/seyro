@@ -25,8 +25,11 @@ class AccountSession {
         catalog.value = items.toList()
         return true
     }
-    @Volatile var state: AccountState = AccountState.SignedOut
-        private set
+    private val profileState = kotlinx.coroutines.flow.MutableStateFlow<AccountState>(AccountState.SignedOut)
+    val stateFlow: kotlinx.coroutines.flow.StateFlow<AccountState> = profileState
+    var state: AccountState
+        get() = profileState.value
+        private set(value) { profileState.value = value }
 
     @Synchronized fun begin(): Long {
         epoch.invalidate()
