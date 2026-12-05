@@ -41,6 +41,7 @@ internal class VpnSnapshotClient(context: Context) {
         epochs.detach(c.epoch)
         current.value = null
         handler.removeCallbacks(c.poll)
+        handler.removeCallbacks(c.timeout)
         c.binder?.let { runCatching { it.unlinkToDeath(c.death, 0) } }
         c.binder = null
         if (c.bound) {
@@ -54,6 +55,7 @@ internal class VpnSnapshotClient(context: Context) {
         var binder: IBinder? = null
         val death = IBinder.DeathRecipient { handler.post { lost() } }
         private fun lost() { if (connection === this) stop() }
+        val timeout = Runnable { lost() }
         private val reply = Messenger(Handler(Looper.getMainLooper()) { message ->
             if (connection === this && message.what == VpnSnapshotBridge.SNAPSHOT &&
                 message.sendingUid == app.applicationInfo.uid) {
@@ -63,18 +65,20 @@ internal class VpnSnapshotClient(context: Context) {
                 val revision = data.getLong("revision", -1)
                 if (phase != null && routing != null && data.containsKey("connectedSince") &&
                     revision > 0 && epochs.accept(epoch, revision)) {
+                    handler.removeCallbacks(timeout)
                     current.value = VpnSnapshot(phase, data.getLong("connectedSince"), routing)
+                    handler.postDelayed(poll, 1000)
                 }
             }
             true
         })
-        val poll = object : Runnable {
+        val poll: Runnable = object : Runnable {
             override fun run() {
                 if (connection !== this@Connection) return
                 val target = binder ?: return
                 try {
                     Messenger(target).send(Message.obtain(null, VpnSnapshotBridge.READ).apply { replyTo = reply })
-                    handler.postDelayed(this, 1000)
+                    handler.postDelayed(timeout, 5000)
                 } catch (_: RemoteException) { lost() }
             }
         }
@@ -84,6 +88,7 @@ internal class VpnSnapshotClient(context: Context) {
             try {
                 service.linkToDeath(death, 0)
                 handler.removeCallbacks(poll)
+                handler.removeCallbacks(timeout)
                 handler.post(poll)
             } catch (_: RemoteException) { lost() }
         }
