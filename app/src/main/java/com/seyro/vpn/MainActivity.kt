@@ -141,9 +141,13 @@ class MainActivity : ComponentActivity() {
    }
   }.start()
  }
+ private val notificationPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
  private fun download() {
   val item = release ?: return
   if (busy) return
+  if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+   notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+  }
   busy = true
   downloading = true
   status = "Загрузка..."
