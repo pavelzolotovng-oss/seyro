@@ -594,11 +594,16 @@ class MainActivity : ComponentActivity() {
          }
          AlertDialog(
           onDismissRequest = { historyOpen = false },
-          title = { Text("История версий") },
+          title = {
+           Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("История версий")
+            TextButton(onClick = { historyOpen = false }, modifier = Modifier.align(Alignment.End)) { Text("Закрыть") }
+           }
+          },
           containerColor = MaterialTheme.colorScheme.surface,
           shape = RoundedCornerShape(24.dp),
           properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-          modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 640.dp),
+          modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 640.dp).fillMaxHeight(0.82f),
           text = {
            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             history.split("\n\n").filter { it.isNotBlank() }.forEach { section ->
@@ -614,7 +619,7 @@ class MainActivity : ComponentActivity() {
             }
            }
           },
-          confirmButton = { TextButton(onClick = { historyOpen = false }) { Text("Закрыть") } }
+          confirmButton = {}
          )
         }
         Text("Текущая версия: $installedVersion")
