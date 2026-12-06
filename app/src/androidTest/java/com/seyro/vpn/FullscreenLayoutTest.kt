@@ -35,7 +35,10 @@ class FullscreenLayoutTest {
             layouts.forEach { assertFalse("Overflow: $text", it.hasVisualOverflow) }
         }
         fun navigate(label: String) {
-            rule.onAllNodesWithText(label).onFirst().performClick()
+            val target = rule.onNode(hasText(label) and hasClickAction())
+            target.assertExists()
+            if (!target.isDisplayed()) target.performScrollTo()
+            target.assertIsDisplayed().assertHasClickAction().performClick()
             rule.waitForIdle()
         }
         visible("SEYRO VPN")
