@@ -2,6 +2,7 @@
 set -euo pipefail
 root="$PWD"
 work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
 git clone --depth 1 --branch v26.11.9 https://github.com/XTLS/libXray.git "$work/libXray"
 cd "$work/libXray"
 go mod download github.com/xtls/xray-core
