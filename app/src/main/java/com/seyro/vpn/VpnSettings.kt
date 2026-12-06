@@ -77,10 +77,12 @@ private fun SettingChoice(prefs: android.content.SharedPreferences, key: String,
      DropdownMenuItem(text = { Text(option, color = if (option == value) colors.primary else colors.onSurface,
       fontWeight = if (option == value) FontWeight.SemiBold else FontWeight.Normal) },
       trailingIcon = { if (option == value) Text("✓", color = colors.primary) }, onClick = {
-      value = option
-      prefs.edit().putString(key, option).apply()
       expanded = false
-      onChanged()
+      if (value != option) {
+       value = option
+       prefs.edit().putString(key, option).apply()
+       onChanged()
+      }
      })
     }
    }
