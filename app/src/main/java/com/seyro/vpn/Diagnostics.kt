@@ -44,6 +44,24 @@ object Diagnostics {
     }
 }
 
+private fun resourceReport(context: Context): String = buildString {
+    val runtime = Runtime.getRuntime()
+    val memory = android.os.Debug.MemoryInfo()
+    android.os.Debug.getMemoryInfo(memory)
+    appendLine("SEYRO — диагностика процесса")
+    appendLine("Версия: " + context.packageManager.getPackageInfo(context.packageName, 0).versionName)
+    appendLine("Android API: " + android.os.Build.VERSION.SDK_INT)
+    appendLine("PID: " + android.os.Process.myPid())
+    appendLine("FD: " + (java.io.File("/proc/self/fd").list()?.size ?: -1))
+    appendLine("Потоки Linux: " + (java.io.File("/proc/self/task").list()?.size ?: -1))
+    appendLine("Java Heap KiB: " + (runtime.totalMemory() - runtime.freeMemory()) / 1024)
+    appendLine("Native Heap KiB: " + android.os.Debug.getNativeHeapAllocatedSize() / 1024)
+    appendLine("PSS KiB: " + memory.totalPss)
+    appendLine("VPN (локальное состояние): " + SeyroVpnService.state.value)
+    appendLine("Последние события:")
+    appendLine(Diagnostics.entries.value.joinToString("\n"))
+}
+
 @Composable
 fun DiagnosticsScreen(context: Context) {
     val entries by Diagnostics.entries.collectAsState()
@@ -59,6 +77,14 @@ fun DiagnosticsScreen(context: Context) {
         }) { Text("Копировать", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         OutlinedButton(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp), enabled = entries.isNotEmpty(), onClick = { Diagnostics.clear(context); copied = false }) { Text("Очистить", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
     }
+    OutlinedButton(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp), onClick = {
+        val report = resourceReport(context)
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_TEXT, report)
+        }
+        context.startActivity(android.content.Intent.createChooser(intent, "Отправить диагностику").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }) { Text("Отправить отчёт", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
     if (copied) Text("Журнал скопирован")
     if (entries.isEmpty()) Text("Нет событий")
     entries.asReversed().forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
