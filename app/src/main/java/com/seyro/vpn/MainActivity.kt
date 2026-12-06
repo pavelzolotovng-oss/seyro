@@ -134,11 +134,12 @@ class MainActivity : ComponentActivity() {
  private var release by mutableStateOf<ReleaseInfo?>(null)
  private var apk by mutableStateOf<File?>(null)
  @Suppress("DEPRECATION")
- private fun checkUpdate() {
+ private fun checkUpdate(restorePending: Boolean = false) {
   if (busy) return
   // Restore an in-flight or downloaded update before starting another release check.
   val pending = UpdateDownloadService.state.value
-  if (pending?.running == true || pending?.file?.isFile == true) return
+  if (pending?.running == true) return
+  if (restorePending && pending?.file?.isFile == true) return
   busy = true
   status = "Проверка обновлений..."
   release = null
@@ -626,6 +627,6 @@ class MainActivity : ComponentActivity() {
    val result = runCatching { XrayEngine.version() }
    runOnUiThread { if (!isDestroyed) coreVersion = result.fold({ "Версия Xray: $it" }, { "Ядро недоступно" }) }
   }.start()
-  checkUpdate()
+  checkUpdate(restorePending = true)
  }
 }
