@@ -54,9 +54,22 @@ class UpdateUiTest {
                     device.displayWidth / 2, device.displayHeight / 4, 350)
             }
         }
-        reveal("Проверить обновления")
-        click("Проверить обновления")
+        val check = By.text("Проверить обновления")
+        val download = By.text("Скачать APK")
+        repeat(12) {
+            if (!device.hasObject(check) && !device.hasObject(download)) {
+                device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4,
+                    device.displayWidth / 2, device.displayHeight / 4, 350)
+            }
+        }
+        if (device.hasObject(check)) {
+            assertFalse("Two update actions visible", device.hasObject(download))
+            device.findObject(check.enabled(true))?.click()
+        }
         reveal("Скачать APK")
+        assertNotNull("Download action missing", device.wait(Until.findObject(download.enabled(true)), 60000))
+        assertFalse("Check action still visible", device.hasObject(By.text("Проверить обновления")))
+        assertFalse("Install action visible before verification", device.hasObject(By.text("Установить обновление")))
         click("Скачать APK", 60000)
         val permission = device.wait(Until.findObject(By.pkg("com.google.android.permissioncontroller").res("com.google.android.permissioncontroller:id/permission_allow_button")), 3000)
         permission?.click()
@@ -77,7 +90,7 @@ class UpdateUiTest {
             device.executeShellCommand("am start -W -n " + requireNotNull(launch.component).flattenToString())
         }
         assertTrue("SEYRO did not return", device.wait(Until.hasObject(visible), 30000))
-        if (!device.hasObject(By.text("Проверить обновления"))) {
+        if (!device.hasObject(By.text("Установить обновление")) && !device.hasObject(By.text("Обновление готово к установке"))) {
             device.findObject(By.text("Настройки"))?.click()
             reveal("Обновление готово к установке")
         }
@@ -97,6 +110,8 @@ class UpdateUiTest {
             fail("Verified update not ready: " + visible.joinToString(" | ").take(500))
         }
         reveal("Установить обновление")
+        assertFalse("Download action visible after verification", device.hasObject(By.text("Скачать APK")))
+        assertFalse("Check action visible after verification", device.hasObject(By.text("Проверить обновления")))
         click("Установить обновление")
         assertTrue("System installer did not appear", device.wait(Until.hasObject(
             By.pkg("com.google.android.packageinstaller")), 30000) ||
