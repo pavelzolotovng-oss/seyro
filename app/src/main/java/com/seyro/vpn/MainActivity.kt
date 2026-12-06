@@ -136,6 +136,9 @@ class MainActivity : ComponentActivity() {
  @Suppress("DEPRECATION")
  private fun checkUpdate() {
   if (busy) return
+  // Restore an in-flight or downloaded update before starting another release check.
+  val pending = UpdateDownloadService.state.value
+  if (pending?.running == true || pending?.file?.isFile == true) return
   busy = true
   status = "Проверка обновлений..."
   release = null
@@ -189,10 +192,11 @@ class MainActivity : ComponentActivity() {
       busy = result.running
       downloading = result.running
       progress = if (result.running && result.total > 0) (result.bytes.toFloat() / result.total).coerceIn(0f, 1f) else null
-      apk = result.file
+      apk = result.file?.takeIf { it.isFile }
       status = when {
        result.running -> "Загружено: ${result.bytes / 1024} КБ"
-       result.file != null -> "Обновление готово к установке"
+       apk != null -> "Обновление готово к установке"
+       result.file != null -> "APK отсутствует. Скачайте обновление повторно."
        else -> "Ошибка обновления: " + result.error
       }
      }
