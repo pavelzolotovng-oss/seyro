@@ -49,6 +49,10 @@ class AndroidRealityRecoveryTest {
             report("JAVA_THREAD,$stage,${thread.id},${thread.name},${thread.state},daemon=${thread.isDaemon}")
             stack.forEach { frame -> report("JAVA_STACK,$stage,${thread.id},$frame") }
         }
+        if (stage != "cold_baseline") {
+            val snapshot = Class.forName("libXray.LibXray").getMethod("nativeRuntimeSnapshot").invoke(null) as String
+            snapshot.lineSequence().forEach { line -> report("GO_RUNTIME,$stage,$line") }
+        }
         val tasks = checkNotNull(java.io.File("/proc/self/task").listFiles())
         for (task in tasks.sortedBy { it.name.toIntOrNull() ?: -1 }) {
             val name = runCatching { java.io.File(task, "comm").readText().trim() }.getOrNull() ?: continue
