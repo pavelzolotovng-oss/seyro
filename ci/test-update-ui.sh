@@ -40,7 +40,15 @@ for attempt in $(seq 1 60); do
   if [ "$installed" = "$code" ]; then break; fi
   sleep 2
 done
-test "$installed" = "$code"
+if [ "$installed" != "$code" ]; then
+  echo "ERROR: installer did not install expected version $code (actual $installed)"
+  cat emulator-results/ui.txt
+  adb shell dumpsys window > emulator-results/install-window.txt
+  adb shell dumpsys package com.seyro.vpn > emulator-results/install-package.txt
+  adb logcat -d -s PackageInstaller PackageInstallerSession PackageManager > emulator-results/install-system.txt
+  cat emulator-results/install-system.txt
+  exit 1
+fi
 wait "$ui_pid" || true
 # The version can become visible before PackageInstaller finishes its UI transition.
 # Dismiss the completed installer and wait for its activity to lose focus.
