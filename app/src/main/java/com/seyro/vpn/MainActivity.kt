@@ -568,7 +568,7 @@ class MainActivity : ComponentActivity() {
        2 -> SubscriptionScreen(this@MainActivity)
        5 -> {
         TextButton(onClick = { page = 3 }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) { Text("Назад к настройкам", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
-        DiagnosticsScreen(this@MainActivity)
+        DiagnosticsScreen(this@MainActivity, vpnPhase = vpnState)
        }
        4 -> {
         TextButton(onClick = { page = 3 }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) { Text("Назад к настройкам", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
