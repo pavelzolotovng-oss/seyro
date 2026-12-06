@@ -597,15 +597,17 @@ class MainActivity : ComponentActivity() {
           title = { Text("История версий") },
           containerColor = MaterialTheme.colorScheme.surface,
           shape = RoundedCornerShape(24.dp),
+          properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+          modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 640.dp),
           text = {
            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             history.split("\n\n").filter { it.isNotBlank() }.forEach { section ->
              Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-              Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                val lines = section.lines().filter { it.isNotBlank() }
-               Text(lines.first(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+               Text(lines.first(), modifier = Modifier.fillMaxWidth(), softWrap = true, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                lines.drop(1).forEach { line ->
-                Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(line, modifier = Modifier.fillMaxWidth(), softWrap = true, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                }
               }
              }
