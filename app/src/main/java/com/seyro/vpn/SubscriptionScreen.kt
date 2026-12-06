@@ -208,7 +208,7 @@ fun SubscriptionScreen(context: Context) {
   Text("Сохранить", modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, softWrap = true)
  }
  }
- if (saved) Button(modifier = Modifier.fillMaxWidth(), enabled = !loading, onClick = { prefs.getString("url", null)?.let { refresh(it) } ?: run { message = "Не удалось прочитать подписку. Проверьте сохранённые данные." } }) { Text("Обновить подписку") }
+ if (saved) Button(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp), enabled = !loading, onClick = { prefs.getString("url", null)?.let { refresh(it) } ?: run { message = "Не удалось прочитать подписку. Проверьте сохранённые данные." } }) { Text("Обновить подписку", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
  
  if (confirmRemove) AlertDialog(onDismissRequest = { confirmRemove = false },
   title = { Text("Удалить подписку?") },
@@ -227,11 +227,11 @@ fun SubscriptionScreen(context: Context) {
   val destination = SubscriptionMetadata.trustedUrl(metadata.optString("profile-web-page-url")) ?: "https://seyro.link/account.php"
   runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(destination))) }
    .onFailure { message = "Не удалось открыть личный кабинет" }
- }, modifier = Modifier.fillMaxWidth()) { Text(if (saved) "Личный кабинет" else "Зарегистрироваться") }
+ }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) { Text(if (saved) "Личный кабинет" else "Зарегистрироваться", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
  if (!saved) OutlinedButton(onClick = {
   runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/seyro_vpn_bot?start=hello"))) }
    .onFailure { message = "Не удалось открыть Telegram" }
- }, modifier = Modifier.fillMaxWidth()) { Text("Регистрация через Telegram") }
+ }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) { Text("Регистрация через Telegram", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
  if (saved) TextButton(modifier = Modifier.fillMaxWidth(), enabled = !loading, onClick = { confirmRemove = true }) { Text("Удалить подписку", color = MaterialTheme.colorScheme.error) }
 }
 
