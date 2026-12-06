@@ -44,7 +44,7 @@ object Diagnostics {
     }
 }
 
-private fun resourceReport(context: Context): String = buildString {
+private fun resourceReport(context: Context, vpnPhase: String): String = buildString {
     val runtime = Runtime.getRuntime()
     val memory = android.os.Debug.MemoryInfo()
     android.os.Debug.getMemoryInfo(memory)
@@ -57,13 +57,13 @@ private fun resourceReport(context: Context): String = buildString {
     appendLine("Java Heap KiB: " + (runtime.totalMemory() - runtime.freeMemory()) / 1024)
     appendLine("Native Heap KiB: " + android.os.Debug.getNativeHeapAllocatedSize() / 1024)
     appendLine("PSS KiB: " + memory.totalPss)
-    appendLine("VPN (локальное состояние): " + SeyroVpnService.state.value)
+    appendLine("VPN (состояние IPC): " + vpnPhase)
     appendLine("Последние события:")
     appendLine(Diagnostics.entries.value.joinToString("\n"))
 }
 
 @Composable
-fun DiagnosticsScreen(context: Context) {
+fun DiagnosticsScreen(context: Context, vpnPhase: String = "Нет данных IPC") {
     val entries by Diagnostics.entries.collectAsState()
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { Diagnostics.load(context) }
@@ -78,7 +78,7 @@ fun DiagnosticsScreen(context: Context) {
         OutlinedButton(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp), enabled = entries.isNotEmpty(), onClick = { Diagnostics.clear(context); copied = false }) { Text("Очистить", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
     }
     OutlinedButton(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp), onClick = {
-        val report = resourceReport(context)
+        val report = resourceReport(context, vpnPhase)
         val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(android.content.Intent.EXTRA_TEXT, report)
