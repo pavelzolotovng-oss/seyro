@@ -45,6 +45,10 @@ class AndroidRealityRecoveryTest {
             val info = runCatching { java.io.File("/proc/self/fdinfo/${fd.name}").readText().trim().replace("\n", ";") }.getOrDefault("unavailable")
             report("FD_INFO,$stage,${fd.name},$info")
         }
+        for ((thread, stack) in Thread.getAllStackTraces().entries.sortedBy { it.key.id }) {
+            report("JAVA_THREAD,$stage,${thread.id},${thread.name},${thread.state},daemon=${thread.isDaemon}")
+            stack.forEach { frame -> report("JAVA_STACK,$stage,${thread.id},$frame") }
+        }
         val tasks = checkNotNull(java.io.File("/proc/self/task").listFiles())
         for (task in tasks.sortedBy { it.name.toIntOrNull() ?: -1 }) {
             val name = runCatching { java.io.File(task, "comm").readText().trim() }.getOrNull() ?: continue
