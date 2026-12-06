@@ -643,10 +643,19 @@ class MainActivity : ComponentActivity() {
          if (fraction == null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
          else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
         }
-        Button(onClick = { checkUpdate() }, enabled = !busy, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
-         Text("Проверить обновления", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, softWrap = true)
+        if (apk == null) Button(
+         onClick = { if (release != null) download() else checkUpdate() },
+         enabled = !busy,
+         modifier = Modifier.fillMaxWidth(),
+         contentPadding = PaddingValues(12.dp)
+        ) {
+         Text(when {
+          downloading -> "Загрузка APK…"
+          busy -> "Проверка обновлений…"
+          release != null -> "Скачать APK"
+          else -> "Проверить обновления"
+         }, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, softWrap = true)
         }
-        if (release != null && apk == null) Button(onClick = { download() }, enabled = !busy, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) { Text("Скачать APK", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
         if (apk != null) Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp), onClick = {
          val file = apk; val item = release
          if (file != null && item != null && !busy) {
@@ -664,7 +673,7 @@ class MainActivity : ComponentActivity() {
            }
           }.start()
          }
-        }) { Text("Установить обновление", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
+        }) { Text(if (busy) "Проверка APK…" else "Установить обновление", Modifier.fillMaxWidth(), textAlign = TextAlign.Center, softWrap = true) }
         }
        }
       }
