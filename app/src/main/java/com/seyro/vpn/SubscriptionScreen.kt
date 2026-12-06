@@ -204,7 +204,9 @@ fun SubscriptionScreen(context: Context) {
   if (valid) {
    refresh(candidate)
   } else { invalid = true; message = "Введите HTTPS-ссылку подписки SEYRO." }
- }, enabled = url.isNotBlank() && !loading, modifier = Modifier.fillMaxWidth()) { Text("Сохранить") }
+ }, enabled = url.isNotBlank() && !loading, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
+  Text("Сохранить", modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, softWrap = true)
+ }
  }
  if (saved) Button(modifier = Modifier.fillMaxWidth(), enabled = !loading, onClick = { prefs.getString("url", null)?.let { refresh(it) } ?: run { message = "Не удалось прочитать подписку. Проверьте сохранённые данные." } }) { Text("Обновить подписку") }
  
