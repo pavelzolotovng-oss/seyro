@@ -595,9 +595,16 @@ class MainActivity : ComponentActivity() {
          AlertDialog(
           onDismissRequest = { historyOpen = false },
           title = {
-           Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("История версий")
-            TextButton(onClick = { historyOpen = false }, modifier = Modifier.align(Alignment.End)) { Text("Закрыть") }
+           Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("История версий", modifier = Modifier.weight(1f), softWrap = true)
+            IconButton(onClick = { historyOpen = false }, modifier = Modifier.semantics { contentDescription = "Закрыть" }) {
+             val closeColor = MaterialTheme.colorScheme.primary
+             Canvas(Modifier.size(20.dp)) {
+              val stroke = 2.dp.toPx()
+              drawLine(closeColor, Offset(0f, 0f), Offset(size.width, size.height), stroke)
+              drawLine(closeColor, Offset(size.width, 0f), Offset(0f, size.height), stroke)
+             }
+            }
            }
           },
           containerColor = MaterialTheme.colorScheme.surface,
