@@ -126,7 +126,7 @@ class MainActivity : ComponentActivity() {
    vpnMessage = "Не удалось запросить разрешение VPN"
   }
  }
- private var coreVersion by mutableStateOf("Проверка ядра…")
+ private val vpnSnapshots by lazy { VpnSnapshotClient(this) }
  private var status by mutableStateOf("Проверка не выполнена")
  private var busy by mutableStateOf(false)
  private var progress by mutableStateOf<Float?>(null)
@@ -204,11 +204,16 @@ class MainActivity : ComponentActivity() {
     }
    }
    val prefs = remember { getSharedPreferences("vpn_settings", MODE_PRIVATE) }
-   val vpnState by SeyroVpnService.state.collectAsState()
-   val speed by TrafficStats.speed.collectAsState()
+   DisposableEffect(vpnSnapshots) {
+    vpnSnapshots.start()
+    onDispose { vpnSnapshots.stop() }
+   }
+   val snapshot by vpnSnapshots.snapshots.collectAsState()
+   val vpnState = snapshot?.phase ?: "Синхронизация VPN…"
+   val speed = snapshot?.speed
    fun speedText(value: Double?) = if (vpnState == "Подключено" && value != null) String.format(java.util.Locale.getDefault(), "%.2f Мбит/с", value) else "— Мбит/с"
-   val latencyMs by TunnelProbe.latencyMs.collectAsState()
-   val connectedSince by SeyroVpnService.connectedSince.collectAsState()
+   val latencyMs = snapshot?.latencyMs
+   val connectedSince = snapshot?.connectedSince ?: 0L
    var elapsed by remember { mutableStateOf(0L) }
    LaunchedEffect(connectedSince) {
     elapsed = 0L
@@ -389,7 +394,7 @@ class MainActivity : ComponentActivity() {
             runCatching { startService(Intent(this@MainActivity, SeyroVpnService::class.java).setAction(SeyroVpnService.STOP)) }
              .onFailure { vpnMessage = "Не удалось остановить VPN" }
            } else if (selected == null) { page = if (servers.isEmpty()) 2 else 1 } else requestVpn()
-          }, enabled = !permissionPending && vpnState != "Отключение…" ,
+          }, enabled = snapshot != null && !permissionPending && vpnState != "Отключение…" ,
            interactionSource = interaction,
            modifier = Modifier.size(136.dp).graphicsLayer { val breathing = if (animated) 1f + 0.025f * pulse else 1f; scaleX = scale * breathing; scaleY = scale * breathing }, shape = androidx.compose.foundation.shape.CircleShape,
            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
@@ -541,7 +546,7 @@ class MainActivity : ComponentActivity() {
           if (servers.isEmpty()) Text("Нет загруженных серверов")
           servers.forEach { link ->
            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = selected == link, enabled = !permissionPending && (!active && vpnState != "Отключение…" || vpnState in listOf("Подключено", "VPN: нет ответа")), onClick = {
+            RadioButton(selected = selected == link, enabled = snapshot != null && !permissionPending && (!active && vpnState != "Отключение…" || vpnState in listOf("Подключено", "VPN: нет ответа")), onClick = {
              if (selected != link) {
               if (active) startSelectedVpn(switching = true, requestedLink = link) else store.select(link)
              }
@@ -581,7 +586,7 @@ class MainActivity : ComponentActivity() {
         }
         }
         SettingsCategory("Диагностика") { TextButton(onClick = { page = 5 }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) { Text("Журнал диагностики", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) } }
-        SettingsCategory("Ядро Xray") { Text(coreVersion) }
+        SettingsCategory("Ядро Xray") { Text("Версия ядра проверяется в VPN-процессе") }
         SettingsCategory("Обновления приложения") {
         var historyOpen by remember { mutableStateOf(false) }
         TextButton(onClick = { historyOpen = true }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
@@ -669,10 +674,6 @@ class MainActivity : ComponentActivity() {
     }
    }
   }
-  Thread {
-   val result = runCatching { XrayEngine.version() }
-   runOnUiThread { if (!isDestroyed) coreVersion = result.fold({ "Версия Xray: $it" }, { "Ядро недоступно" }) }
-  }.start()
   checkUpdate(restorePending = true)
  }
 }
