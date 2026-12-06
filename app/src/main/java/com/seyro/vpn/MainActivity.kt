@@ -254,9 +254,9 @@ class MainActivity : ComponentActivity() {
       }
      }
     }) { padding ->
-     AnimatedContent(targetState = page, modifier = Modifier.fillMaxSize().padding(padding),
-      transitionSpec = { fadeIn(tween(180, delayMillis = 90)) togetherWith fadeOut(tween(90)) },
-      label = "screen") { screen ->
+     key(page) {
+     val screen = page
+     Box(Modifier.fillMaxSize().padding(padding)) {
      Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp).then(if (screen == 4) Modifier else Modifier.verticalScroll(rememberScrollState())), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       when(screen) {
        7 -> {
@@ -616,6 +616,7 @@ class MainActivity : ComponentActivity() {
         }
        }
       }
+     }
      }
      }
     }
