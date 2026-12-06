@@ -61,21 +61,47 @@ jobs:
         run: |
           mkdir -p app/src/main/assets
           previous="$(git tag --merged "$GITHUB_SHA" --list 'alpha-*' --sort=-version:refname | grep -v "^alpha-$GITHUB_RUN_NUMBER-" | head -1 || true)"
-          range="$GITHUB_SHA"
-          if [ -z "$previous" ]; then range="-1"; fi
-          if [ -n "$previous" ]; then range="$previous..$GITHUB_SHA"; fi
-          {
-            echo "SEYRO 2.0.$GITHUB_RUN_NUMBER-alpha"
-            echo "Сборка $GITHUB_RUN_NUMBER, попытка $GITHUB_RUN_ATTEMPT"
-            echo "Изменения относительно предыдущей доступной сборки: ${previous:-нет}"
-            if [ -n "$previous" ]; then git log --format='- %s (%h)' "$range"; else git log -1 --format='- %s (%h)' "$GITHUB_SHA"; fi
-          } > release-notes.txt
-          {
-            cat release-notes.txt
-            echo
-            echo "Предыдущие изменения (последние 100 коммитов)"
-            git log -100 --format='%as | %h | %s' "$GITHUB_SHA"
-          } > app/src/main/assets/version-history.txt
+          python3 - "$previous" <<'PY'
+          import os, subprocess, sys
+          sha = os.environ["GITHUB_SHA"]
+          number = os.environ["GITHUB_RUN_NUMBER"]
+          previous = sys.argv[1]
+          translations = {
+              "9a8eb32": "Добавлена автоматическая проверка истории версий в APK и на GitHub.",
+              "cf777fa": "История версий доступна в настройках даже без интернета.",
+              "a0653f9": "Список изменений автоматически формируется при сборке.",
+              "da1354e": "Создан журнал изменений приложения.",
+              "83cade0": "Исправлена повторная проверка обновлений при наличии скачанного APK.",
+              "4b20c89": "Улучшены автоматические проверки навигации.",
+              "e1b6793": "Упрощено переключение между экранами.",
+              "1a2ce38": "Улучшено отображение кнопок подписки при крупном шрифте.",
+              "052a4c9": "Улучшено отображение кнопки проверки обновлений.",
+              "1796a3d": "Улучшено отображение кнопки сохранения подписки.",
+              "6c96d5f": "Устранено лишнее переподключение при выборе текущего транспорта.",
+              "3330cc5": "Скачанное обновление сохраняется при повторном открытии приложения."
+          }
+          def changes(args):
+              rows = subprocess.check_output(["git", "log", "--format=%h%x09%s", *args], text=True).splitlines()
+              result = []
+              for row in rows:
+                  key, subject = row.split("\t", 1)
+                  note = translations.get(key)
+                  if not note:
+                      if subject.startswith("RU: "):
+                          note = subject[4:]
+                      else:
+                          note = "Технические изменения. Подробности в журнале разработки."
+                  if note not in result:
+                      result.append(note)
+              return result or ["Изменений в коде нет."]
+          current = changes([previous + ".." + sha] if previous else ["-1", sha])
+          header = f"SEYRO 2.0.{number}-alpha"
+          notes = header + "\n\nЧто нового\n" + "\n".join("• " + item for item in current) + "\n"
+          with open("release-notes.txt", "w", encoding="utf-8") as f:
+              f.write(notes)
+          with open("app/src/main/assets/version-history.txt", "w", encoding="utf-8") as f:
+              f.write(notes + "\nПредыдущие улучшения\n" + "\n".join("• " + item for item in changes(["-100", sha])) + "\n")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: seyro-release-notes
