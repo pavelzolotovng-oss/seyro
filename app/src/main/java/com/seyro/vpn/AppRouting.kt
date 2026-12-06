@@ -39,7 +39,7 @@ fun AppRouting(context: Context, modifier: Modifier = Modifier) {
  Text("Выбранные приложения исключаются из VPN при следующем подключении.")
  Text("Выбрано: " + selected.size)
  OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Поиск приложения") }, singleLine = true, modifier = Modifier.fillMaxWidth())
- TextButton(onClick = { selected = emptySet(); prefs.edit().remove("excluded_apps").apply() }) { Text("Сбросить исключения") }
+ TextButton(onClick = { selected = emptySet(); prefs.edit().remove("excluded_apps").apply() }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) { Text("Сбросить исключения", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
  }
  }
  items(apps.filter { it.second.contains(search, true) || it.first.contains(search, true) }, key = { it.first }) { (pkg, label) ->
