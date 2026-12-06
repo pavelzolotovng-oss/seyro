@@ -35,7 +35,9 @@ class SeyroVpnService : VpnService() {
             Diagnostics.detail(this, "Hot routing: " + failure.javaClass.simpleName)
         }
     }
-    private val statsWorker = java.util.concurrent.ScheduledThreadPoolExecutor(1).apply {
+    private val statsWorker = java.util.concurrent.ScheduledThreadPoolExecutor(1, java.util.concurrent.ThreadFactory { task ->
+        Thread(task, "seyro-vpn-stats")
+    }).apply {
         removeOnCancelPolicy = true
         executeExistingDelayedTasksAfterShutdownPolicy = false
         continueExistingPeriodicTasksAfterShutdownPolicy = false
@@ -56,7 +58,9 @@ class SeyroVpnService : VpnService() {
             statsPublication.publish(sampler) { if (!stopping) TrafficStats.speed.value = value }
         }, 0, 1, java.util.concurrent.TimeUnit.SECONDS)
     }
-    private val worker = java.util.concurrent.ScheduledThreadPoolExecutor(1).apply {
+    private val worker = java.util.concurrent.ScheduledThreadPoolExecutor(1, java.util.concurrent.ThreadFactory { task ->
+        Thread(task, "seyro-vpn-worker")
+    }).apply {
         removeOnCancelPolicy = true
         executeExistingDelayedTasksAfterShutdownPolicy = false
         continueExistingPeriodicTasksAfterShutdownPolicy = false
