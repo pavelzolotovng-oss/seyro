@@ -62,12 +62,13 @@ jobs:
           mkdir -p app/src/main/assets
           previous="$(git tag --merged "$GITHUB_SHA" --list 'alpha-*' --sort=-version:refname | grep -v "^alpha-$GITHUB_RUN_NUMBER-" | head -1 || true)"
           range="$GITHUB_SHA"
+          if [ -z "$previous" ]; then range="-1"; fi
           if [ -n "$previous" ]; then range="$previous..$GITHUB_SHA"; fi
           {
             echo "SEYRO 2.0.$GITHUB_RUN_NUMBER-alpha"
             echo "Сборка $GITHUB_RUN_NUMBER, попытка $GITHUB_RUN_ATTEMPT"
             echo "Изменения относительно предыдущей доступной сборки: ${previous:-нет}"
-            git log --format='- %s (%h)' "$range"
+            if [ -n "$previous" ]; then git log --format='- %s (%h)' "$range"; else git log -1 --format='- %s (%h)' "$GITHUB_SHA"; fi
           } > release-notes.txt
           {
             cat release-notes.txt
@@ -85,6 +86,9 @@ jobs:
           test -n "$SEYRO_KEYSTORE"
           gradle --no-daemon --stacktrace :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk seyro.apk
+          unzip -p seyro.apk assets/version-history.txt > "$RUNNER_TEMP/embedded-history.txt"
+          cmp app/src/main/assets/version-history.txt "$RUNNER_TEMP/embedded-history.txt"
+          grep -Fx "SEYRO 2.0.$GITHUB_RUN_NUMBER-alpha" "$RUNNER_TEMP/embedded-history.txt"
       - name: Verify signed APK before publication
         run: |
           tools_dir="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
@@ -269,6 +273,8 @@ jobs:
               exit 1
             }
           fi
+          gh release view "$tag" --json body --jq .body > "$RUNNER_TEMP/published-notes.txt"
+          grep -Fx "SEYRO 2.0.$GITHUB_RUN_NUMBER-alpha" "$RUNNER_TEMP/published-notes.txt"
           if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq seyro.apk; then
             gh release download "$tag" --pattern seyro.apk --output "$RUNNER_TEMP/existing.apk"
             cmp seyro.apk "$RUNNER_TEMP/existing.apk"
