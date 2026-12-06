@@ -22,6 +22,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.Canvas
@@ -635,28 +638,43 @@ class MainActivity : ComponentActivity() {
          )
         }
         Text("Текущая версия: $installedVersion")
-        Text("Номер сборки: $installedCode")
-        release?.let { Text("Доступная версия: ${it.versionName} (сборка ${it.versionCode})") }
-        if (status.isNotBlank()) Text(status)
+        release?.let { Text("Доступная версия: ${it.versionName}") }
+        if (!downloading && status.isNotBlank()) Text(status)
         if (downloading) {
          val fraction = progress
-         if (fraction == null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-         else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-        }
-        if (apk == null) Button(
+         val animatedProgress by animateFloatAsState(targetValue = fraction ?: 0f, animationSpec = tween(300), label = "updateProgress")
+         val shape = RoundedCornerShape(50)
+         val fill = MaterialTheme.colorScheme.primary
+         val track = MaterialTheme.colorScheme.surfaceVariant
+         Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(track)
+          .semantics {
+           progressBarRangeInfo = if (fraction == null) ProgressBarRangeInfo.Indeterminate
+            else ProgressBarRangeInfo(fraction, 0f..1f)
+          }, contentAlignment = Alignment.Center) {
+          if (fraction == null) {
+           LinearProgressIndicator(modifier = Modifier.matchParentSize(), color = fill.copy(alpha = 0.30f), trackColor = track)
+          } else {
+           Box(Modifier.matchParentSize()) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(animatedProgress.coerceIn(0f, 1f)).background(fill.copy(alpha = 0.35f)))
+           }
+          }
+          Text(if (fraction == null) "Загрузка APK…" else "Загрузка APK — ${(fraction * 100).toInt()}%",
+           modifier = Modifier.fillMaxWidth().padding(12.dp), textAlign = TextAlign.Center,
+           color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge)
+         }
+        } else if (apk == null) Button(
          onClick = { if (release != null) download() else checkUpdate() },
          enabled = !busy,
          modifier = Modifier.fillMaxWidth(),
          contentPadding = PaddingValues(12.dp)
         ) {
          Text(when {
-          downloading -> "Загрузка APK…"
           busy -> "Проверка обновлений…"
           release != null -> "Скачать APK"
           else -> "Проверить обновления"
          }, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, softWrap = true)
         }
-        if (apk != null) Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp), onClick = {
+        if (!downloading && apk != null) Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp), onClick = {
          val file = apk; val item = release
          if (file != null && item != null && !busy) {
           busy = true
