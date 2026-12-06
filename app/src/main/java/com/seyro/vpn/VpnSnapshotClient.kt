@@ -8,7 +8,7 @@ import android.os.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-internal data class VpnSnapshot(val phase: String, val connectedSince: Long, val routingStatus: String, val speed: TrafficStats.Speed? = null, val latencyMs: Long? = null)
+internal data class VpnSnapshot(val phase: String, val connectedSince: Long, val routingStatus: String, val speed: TrafficStats.Speed? = null, val latencyMs: Long? = null, val pid: Int = 0, val processStartedAt: Long = 0)
 
 /** Main-thread-owned, read-only client. No VPN commands cross this bridge. */
 internal class VpnSnapshotClient(context: Context) {
@@ -87,8 +87,10 @@ internal class VpnSnapshotClient(context: Context) {
                 val phase = data.getString("phase")
                 val routing = data.getString("routingStatus")
                 val revision = data.getLong("revision", -1)
+                val pid = data.getInt("pid", 0)
+                val started = data.getLong("processStartedAt", -1)
                 if (phase != null && routing != null && data.containsKey("connectedSince") &&
-                    revision > 0 && epochs.accept(epoch, revision)) {
+                    pid > 0 && started >= 0 && revision > 0 && epochs.accept(epoch, revision)) {
                     awaitingReply = false
                     handler.removeCallbacks(timeout)
                     val speed = if (data.containsKey("downMbps") && data.containsKey("upMbps")) {
@@ -97,7 +99,7 @@ internal class VpnSnapshotClient(context: Context) {
                         if (down.isFinite() && up.isFinite() && down >= 0 && up >= 0) TrafficStats.Speed(down, up) else null
                     } else null
                     val latency = if (data.containsKey("latencyMs")) data.getLong("latencyMs").takeIf { it >= 0 } else null
-                    current.value = VpnSnapshot(phase, data.getLong("connectedSince"), routing, speed, latency)
+                    current.value = VpnSnapshot(phase, data.getLong("connectedSince"), routing, speed, latency, pid, started)
                     handler.postDelayed(poll, 1000)
                 }
             }
