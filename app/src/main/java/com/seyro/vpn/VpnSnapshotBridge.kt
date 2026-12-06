@@ -13,6 +13,7 @@ import android.os.RemoteException
 /** Read-only IPC boundary; keep in the VPN owner's process when isolation is enabled. */
 class VpnSnapshotBridge : Service() {
     private var revision = 0L
+    private val processStartedAt = android.os.Process.getStartElapsedRealtime()
     private val endpoint = Messenger(Handler(Looper.getMainLooper()) { request ->
         if (request.what != READ || request.sendingUid != applicationInfo.uid) {
             return@Handler true
@@ -21,6 +22,8 @@ class VpnSnapshotBridge : Service() {
         val snapshot = Message.obtain(null, SNAPSHOT).apply {
             data = Bundle().apply {
                 putLong("revision", ++revision)
+                putInt("pid", android.os.Process.myPid())
+                putLong("processStartedAt", processStartedAt)
                 putString("phase", SeyroVpnService.state.value)
                 putLong("connectedSince", SeyroVpnService.connectedSince.value)
                 putString("routingStatus", SeyroVpnService.routingStatus.value)
