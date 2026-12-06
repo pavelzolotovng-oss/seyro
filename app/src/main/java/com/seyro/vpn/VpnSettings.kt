@@ -50,7 +50,7 @@ fun VpnSettings(context: Context, onAppRouting: () -> Unit, onTransportChanged: 
   SettingSwitch(prefs, "bypass_lan", "Локальная сеть напрямую", true)
   val routingStatus by SeyroVpnService.routingStatus.collectAsState()
   if (routingStatus.isNotBlank()) Text(routingStatus, style = MaterialTheme.typography.bodySmall)
-  TextButton(onClick = onAppRouting) { Text("Исключения приложений") }
+  TextButton(onClick = onAppRouting, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) { Text("Исключения приложений", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
  }
  Text("Правила обхода применяются к новым соединениям. Для изменения MTU, DNS и исключений приложений переподключите VPN.", style = MaterialTheme.typography.bodySmall)
 }
