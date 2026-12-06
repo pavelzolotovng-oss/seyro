@@ -56,7 +56,8 @@ class FullscreenLayoutTest {
         val expectedVersion = rule.activity.packageManager.getPackageInfo(rule.activity.packageName, 0).versionName
         rule.onNodeWithText("SEYRO $expectedVersion", useUnmergedTree = true).assertIsDisplayed()
         visible("Что нового")
-        navigate("Закрыть")
+        rule.onNodeWithContentDescription("Закрыть").assertIsDisplayed().assertHasClickAction().performClick()
+        rule.waitForIdle()
         rule.onNodeWithText("Что нового").assertDoesNotExist()
         visible("Журнал диагностики")
         navigate("Исключения приложений")
