@@ -591,7 +591,9 @@ class MainActivity : ComponentActivity() {
          if (fraction == null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
          else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
         }
-        Button(onClick = { checkUpdate() }, enabled = !busy) { Text("Проверить обновления") }
+        Button(onClick = { checkUpdate() }, enabled = !busy, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
+         Text("Проверить обновления", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, softWrap = true)
+        }
         if (release != null && apk == null) Button(onClick = { download() }, enabled = !busy) { Text("Скачать APK") }
         if (apk != null) Button(enabled = !busy, onClick = {
          val file = apk; val item = release
