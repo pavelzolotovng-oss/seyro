@@ -51,6 +51,13 @@ class FullscreenLayoutTest {
         visible(if (saved) "Обновить подписку" else "Сохранить")
         navigate("Настройки")
         visible("Проверить обновления")
+        visible("История версий")
+        navigate("История версий")
+        val expectedVersion = rule.activity.packageManager.getPackageInfo(rule.activity.packageName, 0).versionName
+        rule.onNodeWithText("SEYRO $expectedVersion", useUnmergedTree = true).assertIsDisplayed()
+        visible("Что нового")
+        navigate("Закрыть")
+        rule.onNodeWithText("Что нового").assertDoesNotExist()
         visible("Журнал диагностики")
         navigate("Исключения приложений")
         val pm = rule.activity.packageManager
