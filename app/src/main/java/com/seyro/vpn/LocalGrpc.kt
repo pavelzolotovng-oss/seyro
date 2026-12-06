@@ -15,16 +15,31 @@ internal object LocalGrpc {
 
     class OwnedChannel(path: String) : AutoCloseable {
         private val factory = UnixFactory(path)
+        private val callbacks = java.util.concurrent.Executors.newCachedThreadPool { task ->
+            Thread(task, "seyro-grpc-callback")
+        }
+        private val transport = java.util.concurrent.Executors.newCachedThreadPool { task ->
+            Thread(task, "seyro-grpc-transport")
+        }
         val channel = OkHttpChannelBuilder.forAddress("localhost", 1)
+            .executor(callbacks).transportExecutor(transport)
             .socketFactory(factory).usePlaintext().build()
         override fun close() {
             try {
-                factory.close()
+                try {
+                    factory.close()
+                } finally {
+                    channel.shutdownNow()
+                    check(channel.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS)) {
+                        "Local gRPC channel did not terminate"
+                    }
+                }
             } finally {
-                channel.shutdownNow()
-            }
-            check(channel.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS)) {
-                "Statistics gRPC channel did not terminate"
+                callbacks.shutdownNow()
+                transport.shutdownNow()
+                val callbacksStopped = callbacks.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS)
+                val transportStopped = transport.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS)
+                check(callbacksStopped && transportStopped) { "Local gRPC executors did not terminate" }
             }
         }
     }
