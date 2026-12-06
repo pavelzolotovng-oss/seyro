@@ -525,7 +525,7 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(servers.toList()) { refreshServers() }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-         Text("Серверы", style = MaterialTheme.typography.titleLarge)
+         Text("Серверы", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
          IconButton(enabled = !checkingServers && servers.isNotEmpty(), onClick = { refreshServers() }) {
           if (checkingServers) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
           else Text("↻", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
@@ -561,11 +561,11 @@ class MainActivity : ComponentActivity() {
        }
        2 -> SubscriptionScreen(this@MainActivity)
        5 -> {
-        TextButton(onClick = { page = 3 }) { Text("Назад к настройкам") }
+        TextButton(onClick = { page = 3 }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) { Text("Назад к настройкам", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
         DiagnosticsScreen(this@MainActivity)
        }
        4 -> {
-        TextButton(onClick = { page = 3 }) { Text("Назад к настройкам") }
+        TextButton(onClick = { page = 3 }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) { Text("Назад к настройкам", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
         AppRouting(this@MainActivity, Modifier.weight(1f))
        }
        3 -> {
@@ -579,7 +579,7 @@ class MainActivity : ComponentActivity() {
          }
         }
         }
-        SettingsCategory("Диагностика") { TextButton(onClick = { page = 5 }) { Text("Журнал диагностики") } }
+        SettingsCategory("Диагностика") { TextButton(onClick = { page = 5 }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) { Text("Журнал диагностики", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) } }
         SettingsCategory("Ядро Xray") { Text(coreVersion) }
         SettingsCategory("Обновления приложения") {
         Text("Текущая версия: $installedVersion")
@@ -594,8 +594,8 @@ class MainActivity : ComponentActivity() {
         Button(onClick = { checkUpdate() }, enabled = !busy, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
          Text("Проверить обновления", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, softWrap = true)
         }
-        if (release != null && apk == null) Button(onClick = { download() }, enabled = !busy) { Text("Скачать APK") }
-        if (apk != null) Button(enabled = !busy, onClick = {
+        if (release != null && apk == null) Button(onClick = { download() }, enabled = !busy, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) { Text("Скачать APK", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
+        if (apk != null) Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp), onClick = {
          val file = apk; val item = release
          if (file != null && item != null && !busy) {
           busy = true
@@ -612,7 +612,7 @@ class MainActivity : ComponentActivity() {
            }
           }.start()
          }
-        }) { Text("Установить обновление") }
+        }) { Text("Установить обновление", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
         }
        }
       }
