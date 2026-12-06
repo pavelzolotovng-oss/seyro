@@ -583,6 +583,22 @@ class MainActivity : ComponentActivity() {
         SettingsCategory("Диагностика") { TextButton(onClick = { page = 5 }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) { Text("Журнал диагностики", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) } }
         SettingsCategory("Ядро Xray") { Text(coreVersion) }
         SettingsCategory("Обновления приложения") {
+        var historyOpen by remember { mutableStateOf(false) }
+        TextButton(onClick = { historyOpen = true }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
+         Text("История версий", Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        }
+        if (historyOpen) {
+         val history = remember {
+          runCatching { assets.open("version-history.txt").bufferedReader().use { it.readText() } }
+           .getOrElse { "История этой сборки недоступна. Список изменений: GitHub Releases." }
+         }
+         AlertDialog(
+          onDismissRequest = { historyOpen = false },
+          title = { Text("История версий") },
+          text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { Text(history) } },
+          confirmButton = { TextButton(onClick = { historyOpen = false }) { Text("Закрыть") } }
+         )
+        }
         Text("Текущая версия: $installedVersion")
         Text("Номер сборки: $installedCode")
         release?.let { Text("Доступная версия: ${it.versionName} (сборка ${it.versionCode})") }
