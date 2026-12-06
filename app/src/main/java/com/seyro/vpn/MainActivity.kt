@@ -309,11 +309,11 @@ class MainActivity : ComponentActivity() {
          Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(vpnState, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
           val moving = vpnState in listOf("Подключение…", "Отключение…", "Переключение сервера…")
-          val pulse = if (moving) {
+          val pulse = if (mapVisible && moving) {
            val transition = rememberInfiniteTransition(label = "connection")
            val phase by transition.animateFloat(0.25f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
            phase
-          } else if (vpnState == "Подключено") {
+          } else if (mapVisible && vpnState == "Подключено") {
            val transition = rememberInfiniteTransition(label = "connected glow")
            val phase by transition.animateFloat(0.35f, 1f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "soft glow")
            phase
@@ -356,8 +356,8 @@ class MainActivity : ComponentActivity() {
              val wave = if (animated) ((kotlin.math.cos((dot.x - sweep) * 2.0 * Math.PI) + 1.0) / 2.0).toFloat() else 0f
              drawCircle(mapColor.copy(alpha = 0.18f + 0.30f * wave), radius = (0.85f + 0.25f * wave).dp.toPx(), center = Offset(left + dot.x * mapWidth, top + dot.y * mapHeight))
             }
-            repeat(sparkCount) { index ->
-             val dot = sparkPool[index % sparkPool.size]
+            repeat(minOf(sparkCount, sparkPool.size)) { index ->
+             val dot = sparkPool[index]
              val phase = ((sparkPhase - index.toFloat() / sparkCount * 0.35f) / 0.65f).coerceIn(0f, 1f)
              val glow = kotlin.math.sin(phase * Math.PI).toFloat().coerceIn(0f, 1f)
              if (glow > 0f) {
