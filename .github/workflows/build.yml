@@ -16,6 +16,8 @@ jobs:
       SEYRO_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -55,6 +57,29 @@ jobs:
           curl --fail --location --retry 3 -o app/src/main/assets/geo/geosite.dat https://github.com/v2fly/domain-list-community/releases/download/20261129021924/dlc.dat
           echo "eedb24b3b9fcba27e06b92c0428dab90d9496083091ae4cf39e11387fd99d0e2  app/src/main/assets/geo/geoip.dat" | sha256sum --check
           echo "b48730b86bba8e04b62a89f9a91cc31f58224d6e9f54c0f957fb726b6c0d9a43  app/src/main/assets/geo/geosite.dat" | sha256sum --check
+      - name: Generate version history
+        run: |
+          mkdir -p app/src/main/assets
+          previous="$(git tag --merged "$GITHUB_SHA" --list 'alpha-*' --sort=-version:refname | grep -v "^alpha-$GITHUB_RUN_NUMBER-" | head -1 || true)"
+          range="$GITHUB_SHA"
+          if [ -n "$previous" ]; then range="$previous..$GITHUB_SHA"; fi
+          {
+            echo "SEYRO 2.0.$GITHUB_RUN_NUMBER-alpha"
+            echo "Сборка $GITHUB_RUN_NUMBER, попытка $GITHUB_RUN_ATTEMPT"
+            echo "Изменения относительно предыдущей доступной сборки: ${previous:-нет}"
+            git log --format='- %s (%h)' "$range"
+          } > release-notes.txt
+          {
+            cat release-notes.txt
+            echo
+            echo "Предыдущие изменения (последние 100 коммитов)"
+            git log -100 --format='%as | %h | %s' "$GITHUB_SHA"
+          } > app/src/main/assets/version-history.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seyro-release-notes
+          path: release-notes.txt
+          if-no-files-found: error
       - name: Build APK
         run: |
           test -n "$SEYRO_KEYSTORE"
@@ -227,6 +252,9 @@ jobs:
           name: seyro-test-fixtures
       - name: Verify candidate digest
         run: sha256sum -c seyro.apk.sha256
+      - uses: actions/download-artifact@v4
+        with:
+          name: seyro-release-notes
       - name: Publish APK
         if: github.ref == 'refs/heads/main'
         env:
@@ -234,8 +262,9 @@ jobs:
         run: |
           sha256sum -c seyro.apk.sha256
           tag="alpha-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          printf '\nСтатус: подпись и unit-тесты пройдены; проверки эмулятора ожидаются.\n' >> release-notes.txt
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --title "SEYRO alpha $GITHUB_RUN_NUMBER" --notes "SEYRO Development: signature and unit tests passed; emulator validation pending." --prerelease || {
+            gh release create "$tag" --target "$GITHUB_SHA" --title "SEYRO alpha $GITHUB_RUN_NUMBER" --notes-file release-notes.txt --prerelease || {
               echo "::error::Release creation failed. Check Actions contents write access or configure SEYRO_RELEASE_TOKEN with repository Contents read/write."
               exit 1
             }
@@ -332,6 +361,9 @@ jobs:
           tag="alpha-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
           gh release download "$tag" --pattern seyro.apk --output "$RUNNER_TEMP/published.apk"
           cmp seyro.apk "$RUNNER_TEMP/published.apk"
+          gh release view "$tag" --json body --jq .body > "$RUNNER_TEMP/tested-notes.txt"
+          printf '\nВсе обязательные проверки CI пройдены.\n' >> "$RUNNER_TEMP/tested-notes.txt"
+          gh release edit "$tag" --notes-file "$RUNNER_TEMP/tested-notes.txt"
           latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
           if [[ "$latest" =~ ^alpha-([0-9]+)-[0-9]+$ ]] && [ "${BASH_REMATCH[1]}" -gt "$SEYRO_VERSION_CODE" ]; then
             gh release edit "$tag" --prerelease=false --latest=false
