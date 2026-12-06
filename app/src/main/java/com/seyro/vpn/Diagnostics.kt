@@ -52,12 +52,12 @@ fun DiagnosticsScreen(context: Context) {
     Text("Журнал диагностики", style = MaterialTheme.typography.titleLarge)
     Text("Последние 200 событий. Хранится только на устройстве.")
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(modifier = Modifier.fillMaxWidth(), enabled = entries.isNotEmpty(), onClick = {
+        Button(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp), enabled = entries.isNotEmpty(), onClick = {
             context.getSystemService(ClipboardManager::class.java)
                 .setPrimaryClip(ClipData.newPlainText("SEYRO diagnostics", entries.joinToString("\n")))
             copied = true
-        }) { Text("Копировать") }
-        OutlinedButton(enabled = entries.isNotEmpty(), onClick = { Diagnostics.clear(context); copied = false }) { Text("Очистить") }
+        }) { Text("Копировать", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+        OutlinedButton(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp), enabled = entries.isNotEmpty(), onClick = { Diagnostics.clear(context); copied = false }) { Text("Очистить", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
     }
     if (copied) Text("Журнал скопирован")
     if (entries.isEmpty()) Text("Нет событий")
