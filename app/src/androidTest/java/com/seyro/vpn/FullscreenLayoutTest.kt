@@ -51,6 +51,7 @@ class FullscreenLayoutTest {
         visible(if (saved) "Обновить подписку" else "Сохранить")
         navigate("Настройки")
         visible("Проверить обновления")
+        rule.onAllNodesWithText("Номер сборки:", substring = true).assertCountEquals(0)
         visible("История версий")
         navigate("История версий")
         val expectedVersion = rule.activity.packageManager.getPackageInfo(rule.activity.packageName, 0).versionName
