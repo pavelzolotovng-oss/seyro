@@ -50,7 +50,16 @@ class FullscreenLayoutTest {
         val saved = rule.onAllNodesWithText("Обновить подписку").fetchSemanticsNodes().isNotEmpty()
         visible(if (saved) "Обновить подписку" else "Сохранить")
         navigate("Настройки")
-        visible("Проверить обновления")
+        val updateLabels = listOf("Проверить обновления", "Скачать APK", "Установить обновление")
+        val updateAction = updateLabels.map { hasText(it) and hasClickAction() }.reduce { a, b -> a or b }
+        rule.waitUntil(30000) {
+            rule.onAllNodes(updateAction and isEnabled()).fetchSemanticsNodes().size == 1
+        }
+        rule.onAllNodes(updateAction).assertCountEquals(1)
+        val updateNode = rule.onNode(updateAction)
+        updateNode.performScrollTo().assertIsDisplayed().assertIsEnabled()
+        val label = updateLabels.single { rule.onAllNodesWithText(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        visible(label)
         rule.onAllNodesWithText("Номер сборки:", substring = true).assertCountEquals(0)
         visible("История версий")
         navigate("История версий")
