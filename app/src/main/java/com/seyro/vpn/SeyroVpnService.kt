@@ -158,6 +158,7 @@ class SeyroVpnService : VpnService() {
         }
         commands.admit({ !stopping && transition(VpnPhase.CONNECTING) }) {
         startForeground(ID, notification("Подключение…"))
+        startService(Intent(this, VpnSnapshotBridge::class.java))
         Diagnostics.record(this, Diagnostics.Event.VPN_START)
         worker.execute {
         try {
@@ -536,6 +537,7 @@ class SeyroVpnService : VpnService() {
                 }
             }
         }, "seyro-stop-join").start()
+        stopService(Intent(this, VpnSnapshotBridge::class.java))
         Log.i("SeyroVpnService", "onDestroy callback received")
         super.onDestroy()
     }
