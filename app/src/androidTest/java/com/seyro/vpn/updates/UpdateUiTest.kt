@@ -56,18 +56,27 @@ class UpdateUiTest {
         }
         val check = By.text("Проверить обновления")
         val download = By.text("Скачать APK")
-        repeat(12) {
-            if (!device.hasObject(check) && !device.hasObject(download)) {
+        val actionDeadline = android.os.SystemClock.elapsedRealtime() + 90000
+        var checks = 0
+        while (!device.hasObject(By.text("Скачать APK").enabled(true)) &&
+            android.os.SystemClock.elapsedRealtime() < actionDeadline) {
+            val checkButton = device.findObject(By.text("Проверить обновления").enabled(true))
+            if (checkButton != null && checks < 2) {
+                assertFalse("Two update actions visible", device.hasObject(download))
+                checkButton.click()
+                checks++
+                android.os.SystemClock.sleep(1000)
+            } else if (!device.hasObject(check) && !device.hasObject(download)) {
                 device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4,
                     device.displayWidth / 2, device.displayHeight / 4, 350)
             }
+            android.os.SystemClock.sleep(500)
         }
-        if (device.hasObject(check)) {
-            assertFalse("Two update actions visible", device.hasObject(download))
-            device.findObject(check.enabled(true))?.click()
+        if (!device.hasObject(By.text("Скачать APK").enabled(true))) {
+            device.dumpWindowHierarchy(java.io.File(context.cacheDir, "update-action-failure.xml"))
+            fail("Download action missing: " + device.findObjects(By.clazz("android.widget.TextView"))
+                .mapNotNull { it.text }.joinToString(" | ").take(1000))
         }
-        reveal("Скачать APK")
-        assertNotNull("Download action missing", device.wait(Until.findObject(download.enabled(true)), 60000))
         assertFalse("Check action still visible", device.hasObject(By.text("Проверить обновления")))
         assertFalse("Install action visible before verification", device.hasObject(By.text("Установить обновление")))
         click("Скачать APK", 60000)
