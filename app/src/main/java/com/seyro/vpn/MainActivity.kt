@@ -110,6 +110,8 @@ class MainActivity : ComponentActivity() {
     .putExtra(SeyroVpnService.FALLBACK, fallback?.config)
     .putExtra("previous_link", store.selected())
     .putExtra(SeyroVpnService.RECONNECT, prefs.getBoolean("reconnect", true))
+    .putExtra(SeyroVpnService.BYPASS_RU, prefs.getBoolean("bypass_ru", true))
+    .putExtra(SeyroVpnService.BYPASS_LAN, prefs.getBoolean("bypass_lan", true))
     .putExtra(SeyroVpnService.MTU, mtu).putExtra(SeyroVpnService.DNS, dns)
     .putStringArrayListExtra(SeyroVpnService.EXCLUDED, excluded))
    store.select(candidate.link)
@@ -579,7 +581,14 @@ class MainActivity : ComponentActivity() {
        }
        3 -> {
         Text("Настройки", style = MaterialTheme.typography.titleLarge)
-        VpnSettings(this@MainActivity, routingStatus = snapshot?.routingStatus.orEmpty(), onAppRouting = { page = 4 }, onTransportChanged = { if (vpnState in listOf("Подключено", "VPN: нет ответа")) startSelectedVpn(switching = true) })
+        VpnSettings(this@MainActivity, routingStatus = snapshot?.routingStatus.orEmpty(), onRoutingChanged = {
+         if (active) {
+          val prefs = getSharedPreferences("vpn_settings", MODE_PRIVATE)
+          runCatching { startService(Intent(this@MainActivity, SeyroVpnService::class.java).setAction(SeyroVpnService.ROUTING)
+           .putExtra(SeyroVpnService.BYPASS_RU, prefs.getBoolean("bypass_ru", true))
+           .putExtra(SeyroVpnService.BYPASS_LAN, prefs.getBoolean("bypass_lan", true))) }
+         }
+        }, onAppRouting = { page = 4 }, onTransportChanged = { if (vpnState in listOf("Подключено", "VPN: нет ответа")) startSelectedVpn(switching = true) })
         SettingsCategory("Оформление") {
         listOf("Системная", "Светлая", "Тёмная").forEach { option ->
          Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
