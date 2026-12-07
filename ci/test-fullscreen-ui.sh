@@ -23,8 +23,8 @@ for width in "${widths[@]}"; do
         adb shell cmd uimode night "$theme"
         adb shell am force-stop com.seyro.vpn
         name="$width-$scale-$weight-$theme"
-        adb shell am instrument -w -e class com.seyro.vpn.FullscreenLayoutTest -e width "$width" -e scale "$scale" -e weight "$weight" -e night "$theme" com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee "emulator-results/fullscreen/$name.txt"
-        grep -F 'OK (1 test)' "emulator-results/fullscreen/$name.txt"
+        adb shell am instrument -w -e class com.seyro.vpn.FullscreenLayoutTest,com.seyro.vpn.UpdateProgressLayoutTest -e width "$width" -e scale "$scale" -e weight "$weight" -e night "$theme" com.seyro.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee "emulator-results/fullscreen/$name.txt"
+        grep -F 'OK (2 tests)' "emulator-results/fullscreen/$name.txt"
       done
     done
   done
