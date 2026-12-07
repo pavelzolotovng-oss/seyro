@@ -12,7 +12,7 @@ internal enum class VpnPhase(val label: String) {
         CORE_STARTED -> this == CONNECTING
         CONNECTED, UNREACHABLE -> this in setOf(CORE_STARTED, CONNECTED, UNREACHABLE, SWITCHING)
         STOPPING -> this != STOPPING && this != ERROR
-        ERROR -> this != STOPPING && this != DISCONNECTED
+        ERROR -> this != DISCONNECTED
         DISCONNECTED -> this == STOPPING
     }
 }
