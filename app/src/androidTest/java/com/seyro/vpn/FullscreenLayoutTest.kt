@@ -92,14 +92,18 @@ class FullscreenLayoutTest {
 }
 
 class UpdateProgressLayoutTest {
-    @get:Rule val rule = androidx.compose.ui.test.junit4.createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun progressStates() {
         val fraction = androidx.compose.runtime.mutableStateOf<Float?>(0.65f)
-        rule.setContent {
-            androidx.compose.material3.MaterialTheme {
-                UpdateDownloadProgress(fraction.value)
+        rule.runOnUiThread {
+            val view = androidx.compose.ui.platform.ComposeView(rule.activity)
+            view.setContent {
+                androidx.compose.material3.MaterialTheme {
+                    UpdateDownloadProgress(fraction.value)
+                }
             }
+            rule.activity.setContentView(view)
         }
         val node = rule.onNodeWithText("Загрузка APK — 65%")
         node.assertIsDisplayed()
