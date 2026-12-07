@@ -210,11 +210,11 @@ class MainActivity : ComponentActivity() {
    }
    val prefs = remember { getSharedPreferences("vpn_settings", MODE_PRIVATE) }
    DisposableEffect(vpnSnapshots) {
-    vpnSnapshots.start()
+    vpnSnapshots.start(allowProcessCreation = false)
     onDispose { vpnSnapshots.stop() }
    }
    val snapshot by vpnSnapshots.snapshots.collectAsState()
-   val vpnState = snapshot?.phase ?: "Синхронизация VPN…"
+   val vpnState = snapshot?.phase ?: "Не подключено"
    val speed = snapshot?.speed
    fun speedText(value: Double?) = if (vpnState == "Подключено" && value != null) String.format(java.util.Locale.getDefault(), "%.2f Мбит/с", value) else "— Мбит/с"
    val latencyMs = snapshot?.latencyMs
@@ -399,7 +399,7 @@ class MainActivity : ComponentActivity() {
             runCatching { startService(Intent(this@MainActivity, SeyroVpnService::class.java).setAction(SeyroVpnService.STOP)) }
              .onFailure { vpnMessage = "Не удалось остановить VPN" }
            } else if (selected == null) { page = if (servers.isEmpty()) 2 else 1 } else requestVpn()
-          }, enabled = snapshot != null && !permissionPending && vpnState != "Отключение…" ,
+          }, enabled = !permissionPending && vpnState != "Отключение…" ,
            interactionSource = interaction,
            modifier = Modifier.size(136.dp).graphicsLayer { val breathing = if (animated) 1f + 0.025f * pulse else 1f; scaleX = scale * breathing; scaleY = scale * breathing }, shape = androidx.compose.foundation.shape.CircleShape,
            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
@@ -551,7 +551,7 @@ class MainActivity : ComponentActivity() {
           if (servers.isEmpty()) Text("Нет загруженных серверов")
           servers.forEach { link ->
            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = selected == link, enabled = snapshot != null && !permissionPending && (!active && vpnState != "Отключение…" || vpnState in listOf("Подключено", "VPN: нет ответа")), onClick = {
+            RadioButton(selected = selected == link, enabled = !permissionPending && (!active && vpnState != "Отключение…" || vpnState in listOf("Подключено", "VPN: нет ответа")), onClick = {
              if (selected != link) {
               if (active) startSelectedVpn(switching = true, requestedLink = link) else store.select(link)
              }
