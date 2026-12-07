@@ -35,7 +35,7 @@ fun SettingsCategory(title: String, content: @Composable ColumnScope.() -> Unit)
 }
 
 @Composable
-fun VpnSettings(context: Context, onAppRouting: () -> Unit, onTransportChanged: () -> Unit = {}, routingStatus: String = "") {
+fun VpnSettings(context: Context, onAppRouting: () -> Unit, onTransportChanged: () -> Unit = {}, routingStatus: String = "", onRoutingChanged: () -> Unit = {}) {
  val prefs = remember { context.getSharedPreferences("vpn_settings", Context.MODE_PRIVATE) }
  SettingsCategory("Подключение") {
   SettingChoice(prefs, "protocol", "Транспорт", listOf("Авто", "Reality TCP", "Reality XHTTP"), onChanged = onTransportChanged)
@@ -46,8 +46,8 @@ fun VpnSettings(context: Context, onAppRouting: () -> Unit, onTransportChanged: 
   SettingChoice(prefs, "dns", "DNS", listOf("Авто", "1.1.1.1", "8.8.8.8"))
  }
  SettingsCategory("Маршрутизация") {
-  SettingSwitch(prefs, "bypass_ru", "Российские домены и IP напрямую", true)
-  SettingSwitch(prefs, "bypass_lan", "Локальная сеть напрямую", true)
+  SettingSwitch(prefs, "bypass_ru", "Российские домены и IP напрямую", true, onRoutingChanged)
+  SettingSwitch(prefs, "bypass_lan", "Локальная сеть напрямую", true, onRoutingChanged)
   if (routingStatus.isNotBlank()) Text(routingStatus, style = MaterialTheme.typography.bodySmall)
   TextButton(onClick = onAppRouting, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) { Text("Исключения приложений", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
  }
@@ -90,13 +90,14 @@ private fun SettingChoice(prefs: android.content.SharedPreferences, key: String,
 }
 
 @Composable
-private fun SettingSwitch(prefs: android.content.SharedPreferences, key: String, label: String, default: Boolean) {
+private fun SettingSwitch(prefs: android.content.SharedPreferences, key: String, label: String, default: Boolean, onChanged: () -> Unit = {}) {
  var value by remember { mutableStateOf(prefs.getBoolean(key, default)) }
  Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
   Text(label, modifier = Modifier.weight(1f))
   Switch(checked = value, onCheckedChange = {
    value = it
    prefs.edit().putBoolean(key, it).apply()
+   onChanged()
   })
  }
 }
