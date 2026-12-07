@@ -312,8 +312,11 @@ h = udp.read_text()
 old = "if !conn.queue.push(data) {"
 assert h.count(old) == 2
 h = h.replace(old, "if !conn.enqueueDNS(data, dst) {")
+assert h.count("queue *packetQueue") == 1
 h = h.replace("queue *packetQueue", "queue *packetQueue\n dns seyroDNSState")
+assert h.count("err := c.handler.writePacket(b.Bytes(), dst, c.src)") == 1
 h = h.replace("err := c.handler.writePacket(b.Bytes(), dst, c.src)", "err := c.writeDNSReply(b.Bytes(), dst)")
+assert h.count("err := c.handler.writePacket(p, c.dst, c.src)") == 1
 h = h.replace("err := c.handler.writePacket(p, c.dst, c.src)", "err := c.writeDNSReply(p, c.dst)")
 udp.write_text(h)
 udp.with_name("seyro_dns.go").write_text("""package tun
