@@ -1,9 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p emulator-results
-trap 'adb logcat -d > emulator-results/resource-logcat.txt || true; grep -F SEYRO_UDP_LIFECYCLE emulator-results/resource-logcat.txt > emulator-results/udp-lifecycle.txt || true; adb shell dumpsys meminfo com.seyro.vpn > emulator-results/resource-meminfo.txt || true' EXIT
+capture_pid=""
+finish_capture() {
+  if [ -n "$capture_pid" ]; then
+    kill "$capture_pid" 2>/dev/null || true
+    wait "$capture_pid" 2>/dev/null || true
+  fi
+  adb logcat -d > emulator-results/resource-logcat.txt || true
+  grep -F SEYRO_UDP_LIFECYCLE emulator-results/resource-live-logcat.txt > emulator-results/udp-lifecycle.txt || true
+  adb shell dumpsys meminfo com.seyro.vpn > emulator-results/resource-meminfo.txt || true
+}
+trap finish_capture EXIT
 adb shell am force-stop com.seyro.vpn
 adb logcat -G 16M
+adb logcat -v threadtime > emulator-results/resource-live-logcat.txt &
+capture_pid=$!
 adb install -r seyro.apk
 adb install -r -t upgrade-test.apk
 grant_vpn() {
@@ -33,6 +45,8 @@ for spec in 'TrafficStatsResourceTest:STATS' 'NativeControllerResourceTest#fifty
   test "$(grep -c "SEYRO_COMPONENT,$component,[0-9]*,stop," "$report" || true)" -eq 50 || component_status=1
   if [ "$component" = DNS_IDLE ]; then
     test "$(grep -c 'SEYRO_COMPONENT,DNS_IDLE,[0-9]*,idle,' "$report" || true)" -eq 33 || component_status=1
+    python3 -c 'import re,sys; ids=set(re.findall(r"socket:\\[\\d+\\]",open(sys.argv[1]).read())); print("".join(line for line in open(sys.argv[2]) if "SEYRO_UDP_LIFECYCLE" in line and any("inode="+i+" " in line for i in ids)),end="")' "$report" emulator-results/resource-live-logcat.txt | tee emulator-results/dns-idle-lifecycle.txt
+    grep -F SEYRO_UDP_LIFECYCLE emulator-results/resource-live-logcat.txt | tail -n 250 || true
   fi
 done
 native_status=0
@@ -45,7 +59,7 @@ grep -F 'OK (1 test)' emulator-results/resource-test.txt
 test "$(grep -c 'SEYRO_RESOURCE,' emulator-results/resource-test.txt)" -eq 50
 
 adb logcat -d > emulator-results/resource-logcat.txt
-grep -F SEYRO_UDP_LIFECYCLE emulator-results/resource-logcat.txt > emulator-results/udp-lifecycle.txt
+grep -F SEYRO_UDP_LIFECYCLE emulator-results/resource-live-logcat.txt > emulator-results/udp-lifecycle.txt
 test -s emulator-results/udp-lifecycle.txt
 for event in create freedom_owner read write cancel close; do
   grep -q "event=$event " emulator-results/udp-lifecycle.txt
