@@ -16,8 +16,21 @@ adb shell am force-stop com.seyro.vpn
 adb logcat -G 16M
 adb logcat -v threadtime > emulator-results/resource-live-logcat.txt &
 capture_pid=$!
-adb install -r seyro.apk
-adb install -r -t upgrade-test.apk
+install_apk() {
+  local attempt
+  for attempt in 1 2 3; do
+    if timeout 60 adb wait-for-device &&
+       [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] &&
+       adb shell pm path android >/dev/null &&
+       adb install "$@"; then
+      return 0
+    fi
+    if [ "$attempt" -lt 3 ]; then sleep 5; fi
+  done
+  return 1
+}
+install_apk -r seyro.apk
+install_apk -r -t upgrade-test.apk
 grant_vpn() {
   adb shell appops set --user 0 com.seyro.vpn ACTIVATE_VPN allow
   adb shell appops get --user 0 com.seyro.vpn ACTIVATE_VPN | tee -a emulator-results/vpn-permission.txt
