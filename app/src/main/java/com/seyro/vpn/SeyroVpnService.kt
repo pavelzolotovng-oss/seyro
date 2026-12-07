@@ -15,14 +15,18 @@ class SeyroVpnService : VpnService() {
     private var ownsCore = false
     private var routingPort = ""
     private var appliedRouting: Pair<Boolean, Boolean>? = null
+    private var commandRouting: Pair<Boolean, Boolean>? = null
+    private fun readRouting(intent: Intent): Pair<Boolean, Boolean>? =
+        if (intent.hasExtra(BYPASS_RU) && intent.hasExtra(BYPASS_LAN))
+            intent.getBooleanExtra(BYPASS_RU, true) to intent.getBooleanExtra(BYPASS_LAN, true) else null
     private val routingPrefs by lazy { getSharedPreferences("vpn_settings", MODE_PRIVATE) }
     private val routingListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "bypass_ru" || key == "bypass_lan") {
-            runCatching { worker.execute { if (!stopping && ownsCore) syncRouting() } }
+            runCatching { worker.execute { if (!stopping && ownsCore && commandRouting == null) syncRouting() } }
         }
     }
     private fun syncRouting() {
-        val desired = routingPrefs.getBoolean("bypass_ru", true) to routingPrefs.getBoolean("bypass_lan", true)
+        val desired = commandRouting ?: (routingPrefs.getBoolean("bypass_ru", true) to routingPrefs.getBoolean("bypass_lan", true))
         if (routingPort.isEmpty() || desired == appliedRouting) return
         routingStatus.value = "Применение маршрутизации…"
         try {
@@ -101,6 +105,9 @@ class SeyroVpnService : VpnService() {
             mutableState.value = next.label
             true
         }
+        const val ROUTING = "com.seyro.vpn.ROUTING"
+        const val BYPASS_RU = "bypass_ru"
+        const val BYPASS_LAN = "bypass_lan"
         const val START = "com.seyro.vpn.START"
         const val SWITCH = "com.seyro.vpn.SWITCH"
         const val STOP = "com.seyro.vpn.STOP"
@@ -132,9 +139,16 @@ class SeyroVpnService : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ROUTING) {
+            val desired = readRouting(intent) ?: return START_NOT_STICKY
+            if (!stopping && currentPhase() in setOf(VpnPhase.CONNECTED, VpnPhase.UNREACHABLE, VpnPhase.CONNECTING, VpnPhase.SWITCHING)) {
+                worker.execute { if (!stopping && ownsCore) { commandRouting = desired; syncRouting() } }
+            }
+            return START_NOT_STICKY
+        }
         if (intent?.action == SWITCH) {
             commands.admit({ !stopping && transition(VpnPhase.SWITCHING) }) {
-                worker.execute { switchServer(intent) }
+                worker.execute { readRouting(intent)?.let { commandRouting = it }; switchServer(intent) }
             }
             return START_NOT_STICKY
         }
@@ -159,6 +173,7 @@ class SeyroVpnService : VpnService() {
             val statsPort = java.io.File(cacheDir, "grpc-" + java.util.UUID.randomUUID().toString().take(12)).absolutePath
             statsConfig(root, statsPort)
             routingPort = statsPort
+            commandRouting = readRouting(intent)
             routingPrefs.registerOnSharedPreferenceChangeListener(routingListener)
             val config = root.toString()
             val mtu = intent.getIntExtra(MTU, 1500)
