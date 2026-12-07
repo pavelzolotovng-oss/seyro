@@ -19,6 +19,25 @@ class VpnSnapshotBridge : Service() {
             return@Handler true
         }
         val reply = request.replyTo ?: return@Handler true
+        if (request.arg1 == RESOURCE_REPORT) {
+            val memory = android.os.Debug.MemoryInfo()
+            android.os.Debug.getMemoryInfo(memory)
+            val runtime = Runtime.getRuntime()
+            val report = Message.obtain(null, RESOURCES).apply {
+                data = Bundle().apply {
+                    putInt("pid", android.os.Process.myPid())
+                    putLong("processStartedAt", processStartedAt)
+                    putInt("fd", java.io.File("/proc/self/fd").list()?.size ?: -1)
+                    putInt("threads", java.io.File("/proc/self/task").list()?.size ?: -1)
+                    putLong("javaKiB", (runtime.totalMemory() - runtime.freeMemory()) / 1024)
+                    putLong("nativeKiB", android.os.Debug.getNativeHeapAllocatedSize() / 1024)
+                    putInt("pssKiB", memory.totalPss)
+                    putString("phase", SeyroVpnService.state.value)
+                }
+            }
+            try { reply.send(report) } catch (_: RemoteException) {}
+            return@Handler true
+        }
         val snapshot = Message.obtain(null, SNAPSHOT).apply {
             data = Bundle().apply {
                 putLong("revision", ++revision)
@@ -47,5 +66,7 @@ class VpnSnapshotBridge : Service() {
     companion object {
         const val READ = 1
         const val SNAPSHOT = 2
+        const val RESOURCE_REPORT = 3
+        const val RESOURCES = 4
     }
 }
