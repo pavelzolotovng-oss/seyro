@@ -641,27 +641,7 @@ class MainActivity : ComponentActivity() {
         release?.let { Text("Доступная версия: ${it.versionName}") }
         if (!downloading && status.isNotBlank()) Text(status)
         if (downloading) {
-         val fraction = progress
-         val animatedProgress by animateFloatAsState(targetValue = fraction ?: 0f, animationSpec = tween(300), label = "updateProgress")
-         val shape = RoundedCornerShape(50)
-         val fill = MaterialTheme.colorScheme.primary
-         val track = MaterialTheme.colorScheme.surfaceVariant
-         Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(track)
-          .semantics {
-           progressBarRangeInfo = if (fraction == null) ProgressBarRangeInfo.Indeterminate
-            else ProgressBarRangeInfo(fraction, 0f..1f)
-          }, contentAlignment = Alignment.Center) {
-          if (fraction == null) {
-           LinearProgressIndicator(modifier = Modifier.matchParentSize(), color = fill.copy(alpha = 0.30f), trackColor = track)
-          } else {
-           Box(Modifier.matchParentSize()) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(animatedProgress.coerceIn(0f, 1f)).background(fill.copy(alpha = 0.35f)))
-           }
-          }
-          Text(if (fraction == null) "Загрузка APK…" else "Загрузка APK — ${(fraction * 100).toInt()}%",
-           modifier = Modifier.fillMaxWidth().padding(12.dp), textAlign = TextAlign.Center,
-           color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge)
-         }
+         UpdateDownloadProgress(progress)
         } else if (apk == null) Button(
          onClick = { if (release != null) download() else checkUpdate() },
          enabled = !busy,
@@ -702,5 +682,29 @@ class MainActivity : ComponentActivity() {
    }
   }
   checkUpdate(restorePending = true)
+ }
+}
+
+@Composable
+internal fun UpdateDownloadProgress(fraction: Float?) {
+ val animatedProgress by animateFloatAsState(targetValue = fraction ?: 0f, animationSpec = tween(300), label = "updateProgress")
+ val shape = RoundedCornerShape(50)
+ val fill = MaterialTheme.colorScheme.primary
+ val track = MaterialTheme.colorScheme.surfaceVariant
+ Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(track)
+  .semantics {
+   progressBarRangeInfo = if (fraction == null) ProgressBarRangeInfo.Indeterminate
+    else ProgressBarRangeInfo(fraction, 0f..1f)
+  }, contentAlignment = Alignment.Center) {
+  if (fraction == null) {
+   LinearProgressIndicator(modifier = Modifier.matchParentSize(), color = fill.copy(alpha = 0.30f), trackColor = track)
+  } else {
+   Box(Modifier.matchParentSize()) {
+    Box(Modifier.fillMaxHeight().fillMaxWidth(animatedProgress.coerceIn(0f, 1f)).background(fill.copy(alpha = 0.35f)))
+   }
+  }
+  Text(if (fraction == null) "Загрузка APK…" else "Загрузка APK — ${(fraction * 100).toInt()}%",
+   modifier = Modifier.fillMaxWidth().padding(12.dp), textAlign = TextAlign.Center,
+   color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge)
  }
 }
