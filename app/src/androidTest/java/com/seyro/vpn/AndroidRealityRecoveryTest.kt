@@ -87,6 +87,7 @@ class AndroidRealityRecoveryTest {
             warmStops.add(sample)
             report("WARM_STOP,$cycle,$sample")
             resourceOwners("warm_stop_$cycle")
+            report("WARM_STOP_DIAGNOSTICS_COMPLETE,$cycle")
             assertEquals("Warm cycle TUN retained", 0L, sample[1])
             assertTrue("Warm cycle sockets retained", (ResourceSnapshots.sockets().values.toSet() - coldSockets).isEmpty())
             if (cycle > 0) {
