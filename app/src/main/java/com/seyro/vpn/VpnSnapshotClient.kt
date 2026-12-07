@@ -19,12 +19,15 @@ internal class VpnSnapshotClient(context: Context) {
     val snapshots: StateFlow<VpnSnapshot?> = current
     private var connection: Connection? = null
     private var requested = false
+    private var allowProcessCreation = true
     private val retry = Runnable { if (requested) connect() }
 
     private fun requireMain() = check(Looper.myLooper() == Looper.getMainLooper())
 
-    fun start() {
+    fun start(allowProcessCreation: Boolean = true) {
         requireMain()
+        if (requested && this.allowProcessCreation != allowProcessCreation) disconnect()
+        this.allowProcessCreation = allowProcessCreation
         requested = true
         handler.removeCallbacks(retry)
         connect()
@@ -35,7 +38,7 @@ internal class VpnSnapshotClient(context: Context) {
         val c = Connection(epochs.attach())
         connection = c
         try {
-            c.bound = app.bindService(Intent(app, VpnSnapshotBridge::class.java), c, Context.BIND_AUTO_CREATE)
+            c.bound = app.bindService(Intent(app, VpnSnapshotBridge::class.java), c, if (allowProcessCreation) Context.BIND_AUTO_CREATE else 0)
             if (!c.bound) reconnect()
             else handler.postDelayed(c.timeout, 5000)
         } catch (_: SecurityException) {
@@ -69,7 +72,7 @@ internal class VpnSnapshotClient(context: Context) {
         c.binder = null
         if (c.bound) {
             c.bound = false
-            app.unbindService(c)
+            runCatching { app.unbindService(c) }
         }
     }
 
