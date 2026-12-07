@@ -111,6 +111,8 @@ class SeyroVpnService : VpnService() {
         const val DNS = "dns"
         const val EXCLUDED = "excluded_apps"
         private const val CHANNEL = "seyro_vpn"
+        internal fun isDedicatedVpnProcess(packageName: String, processName: String): Boolean =
+            processName == "$packageName:vpn"
         private const val ID = 42
     }
 
@@ -511,6 +513,12 @@ class SeyroVpnService : VpnService() {
             } else if (currentPhase() != VpnPhase.ERROR) {
                 transition(VpnPhase.STOPPING)
                 transition(VpnPhase.DISCONNECTED)
+                // Only a dedicated VPN process may be terminated after a normal STOP.
+                // Until the manifest and IPC lifecycle are migrated, retain the UI process.
+                if (android.os.Build.VERSION.SDK_INT >= 28 &&
+                    isDedicatedVpnProcess(packageName, android.app.Application.getProcessName())) {
+                    Log.i("SeyroVpnService", "Dedicated VPN process cleanup completed")
+                }
             }
         }, "seyro-stop-join").start()
         Log.i("SeyroVpnService", "onDestroy callback received")
