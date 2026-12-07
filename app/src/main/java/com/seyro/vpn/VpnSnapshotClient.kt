@@ -39,7 +39,11 @@ internal class VpnSnapshotClient(context: Context) {
         connection = c
         try {
             c.bound = app.bindService(Intent(app, VpnSnapshotBridge::class.java), c, if (allowProcessCreation) Context.BIND_AUTO_CREATE else 0)
-            if (!c.bound) reconnect()
+            if (!c.bound) {
+                // A failed passive bind must also release its registered connection.
+                runCatching { app.unbindService(c) }
+                reconnect()
+            }
             else handler.postDelayed(c.timeout, 5000)
         } catch (_: SecurityException) {
             reconnect()
