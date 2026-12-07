@@ -90,3 +90,27 @@ class FullscreenLayoutTest {
         visible("SEYRO VPN")
     }
 }
+
+class UpdateProgressLayoutTest {
+    @get:Rule val rule = androidx.compose.ui.test.junit4.createComposeRule()
+
+    @Test fun progressStates() {
+        val fraction = androidx.compose.runtime.mutableStateOf<Float?>(0.65f)
+        rule.setContent {
+            androidx.compose.material3.MaterialTheme {
+                UpdateDownloadProgress(fraction.value)
+            }
+        }
+        val node = rule.onNodeWithText("Загрузка APK — 65%")
+        node.assertIsDisplayed()
+        rule.onNode(androidx.compose.ui.test.SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo,
+            androidx.compose.ui.semantics.ProgressBarRangeInfo(0.65f, 0f..1f)
+        )).assertExists()
+        rule.onAllNodes(hasClickAction()).assertCountEquals(0)
+        rule.runOnIdle { fraction.value = 1f }
+        rule.onNodeWithText("Загрузка APK — 100%").assertIsDisplayed()
+        rule.runOnIdle { fraction.value = null }
+        rule.onNodeWithText("Загрузка APK…").assertIsDisplayed()
+    }
+}
