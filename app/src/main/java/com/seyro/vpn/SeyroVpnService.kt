@@ -444,6 +444,7 @@ class SeyroVpnService : VpnService() {
         }
     }
 
+    @Volatile private var cleanupFailed = false
     private val cleanup = CleanupOnce()
 
     private fun shutdown() = cleanup.run { releaseResources() }
@@ -453,7 +454,7 @@ class SeyroVpnService : VpnService() {
         routingPort = ""
         appliedRouting = null
         routingStatus.value = ""
-        runCatching { stopBackgroundTasks() }.onFailure { Log.e("SeyroVpnService", "Background cleanup failed", it) }
+        runCatching { stopBackgroundTasks() }.onFailure { cleanupFailed = true; Log.e("SeyroVpnService", "Background cleanup failed", it) }
         if (ownsCore) {
             val stopped = runCatching {
                 lifecycle.stop()
@@ -466,9 +467,9 @@ class SeyroVpnService : VpnService() {
             }
             ownsCore = false
         }
-        protector?.let { runCatching { it.resetDns() }.onFailure { Diagnostics.detail(this, "Native DNS reset failed") } }
+        protector?.let { runCatching { it.resetDns() }.onFailure { cleanupFailed = true; Diagnostics.detail(this, "Native DNS reset failed") } }
         protector = null
-        runCatching { tun.close() }.onFailure { Log.e("SeyroVpnService", "TUN close failed", it) }
+        runCatching { tun.close() }.onFailure { cleanupFailed = true; Log.e("SeyroVpnService", "TUN close failed", it) }
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
@@ -488,8 +489,13 @@ class SeyroVpnService : VpnService() {
         worker.execute {
             try {
                 shutdown()
-                Diagnostics.record(this, Diagnostics.Event.VPN_STOP)
-                Log.i("SeyroVpnService", "STOP resources released")
+                if (cleanupFailed) {
+                    Diagnostics.detail(this, "STOP cleanup incomplete")
+                    transition(VpnPhase.ERROR)
+                } else {
+                    Diagnostics.record(this, Diagnostics.Event.VPN_STOP)
+                    Log.i("SeyroVpnService", "STOP resources released")
+                }
             } finally {
                 stopSelf()
             }
@@ -523,8 +529,8 @@ class SeyroVpnService : VpnService() {
             val workerStopped = worker.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS)
             val statsStopped = statsWorker.isTerminated
             val probeStopped = probeCloseWorker.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)
-            if (!workerStopped || !statsStopped || !probeStopped) {
-                Log.e("SeyroVpnService", "Executor termination failed: worker=$workerStopped stats=$statsStopped probe=$probeStopped")
+            if (cleanupFailed || !workerStopped || !statsStopped || !probeStopped) {
+                Log.e("SeyroVpnService", "VPN cleanup failed: resources=$cleanupFailed worker=$workerStopped stats=$statsStopped probe=$probeStopped")
                 transition(VpnPhase.ERROR)
             } else if (currentPhase() != VpnPhase.ERROR) {
                 transition(VpnPhase.STOPPING)
