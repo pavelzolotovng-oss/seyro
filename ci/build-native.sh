@@ -5,12 +5,23 @@ work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 git clone --depth 1 --branch v26.11.9 https://github.com/XTLS/libXray.git "$work/libXray"
 cd "$work/libXray"
-go mod download github.com/xtls/xray-core
+download_modules() {
+  local attempt
+  for attempt in 1 2 3; do
+    if go mod download "$@"; then return 0; fi
+    if [ "$attempt" -lt 3 ]; then sleep "$((attempt * 5))"; fi
+  done
+  return 1
+}
+download_modules github.com/xtls/xray-core
 core="$(go list -m -f '{{.Dir}}' github.com/xtls/xray-core)"
 cp -a "$core" "$work/Xray-core"
 chmod -R u+w "$work/Xray-core"
 python3 "$root/ci/patch-tun.py" "$work/Xray-core/proxy/tun/tun_android.go"
 go mod edit -replace "github.com/xtls/xray-core=$work/Xray-core"
+# Fetch dependencies before running tests; never retry or suppress test failures.
+(cd "$work/Xray-core" && download_modules)
+download_modules
 # Mandatory native timer tests, including the upstream suite and race detector.
 (cd "$work/Xray-core" && go test -race -count=1 -v ./common/signal ./proxy/tun)
 # Mandatory isolated wire-level Reality tests using the same pinned core.
