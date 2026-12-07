@@ -500,12 +500,12 @@ class MainActivity : ComponentActivity() {
         fun refreshServers() {
          if (checkingServers || servers.isEmpty()) return
           checkingServers = true
-          val snapshot = servers.toList()
+          val serverSnapshot = servers.toList()
           serverChecks = emptyMap()
           Thread {
            val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
            try {
-            val results = snapshot.map { link -> link to pool.submit<Long?> {
+            val results = serverSnapshot.map { link -> link to pool.submit<Long?> {
              runCatching {
               val endpoint = if (link.trimStart().startsWith("{")) {
                val outs = org.json.JSONObject(link).getJSONArray("outbounds")
