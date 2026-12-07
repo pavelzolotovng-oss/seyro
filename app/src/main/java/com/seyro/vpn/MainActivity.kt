@@ -589,7 +589,6 @@ class MainActivity : ComponentActivity() {
         }
         }
         SettingsCategory("Диагностика") { TextButton(onClick = { page = 5 }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) { Text("Журнал диагностики", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) } }
-        SettingsCategory("Ядро Xray") { Text("Версия ядра проверяется в VPN-процессе") }
         SettingsCategory("Обновления приложения") {
         var historyOpen by remember { mutableStateOf(false) }
         TextButton(onClick = { historyOpen = true }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
