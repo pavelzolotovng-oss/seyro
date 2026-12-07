@@ -536,10 +536,15 @@ class SeyroVpnService : VpnService() {
                 transition(VpnPhase.STOPPING)
                 transition(VpnPhase.DISCONNECTED)
                 // Only a dedicated VPN process may be terminated after a normal STOP.
-                // Until the manifest and IPC lifecycle are migrated, retain the UI process.
+                // Never terminate the UI process; require completed native and executor cleanup.
                 if (android.os.Build.VERSION.SDK_INT >= 28 &&
                     isDedicatedVpnProcess(packageName, android.app.Application.getProcessName())) {
-                    Log.i("SeyroVpnService", "Dedicated VPN process cleanup completed")
+                    if (!XrayEngine.running()) {
+                        Log.i("SeyroVpnService", "Dedicated VPN process cleanup completed; terminating PID=${android.os.Process.myPid()}")
+                        android.os.Process.killProcess(android.os.Process.myPid())
+                    } else {
+                        Log.e("SeyroVpnService", "Refusing normal PID termination: Xray still running")
+                    }
                 }
             }
         }, "seyro-stop-join").start()
