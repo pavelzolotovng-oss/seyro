@@ -26,9 +26,50 @@ class AndroidRealityRecoveryTest {
             if (condition()) return
             SystemClock.sleep(200)
         }
-        fail("$label: phase=${SeyroVpnService.state.value}")
+        fail("$label: phase=${phase()}")
     }
-    private fun connected() = SeyroVpnService.state.value == "Подключено" && XrayEngine.running()
+    private fun remote(): Bundle {
+        val endpoints = java.util.concurrent.LinkedBlockingQueue<android.os.IBinder>()
+        val replies = java.util.concurrent.LinkedBlockingQueue<Bundle>()
+        val receiver = android.os.Messenger(android.os.Handler(android.os.Looper.getMainLooper()) { message ->
+            if (message.what == VpnSnapshotBridge.RESOURCES && message.sendingUid == context.applicationInfo.uid) replies.offer(message.data)
+            true
+        })
+        val connection = object : android.content.ServiceConnection {
+            override fun onServiceConnected(name: android.content.ComponentName, binder: android.os.IBinder) { endpoints.offer(binder) }
+            override fun onServiceDisconnected(name: android.content.ComponentName) {}
+        }
+        try {
+            check(context.bindService(Intent(context, VpnSnapshotBridge::class.java), connection, 0))
+            android.os.Messenger(checkNotNull(endpoints.poll(5, java.util.concurrent.TimeUnit.SECONDS))).send(
+                android.os.Message.obtain(null, VpnSnapshotBridge.READ).apply {
+                    arg1 = VpnSnapshotBridge.RESOURCE_REPORT
+                    replyTo = receiver
+                })
+            return checkNotNull(replies.poll(5, java.util.concurrent.TimeUnit.SECONDS)).also {
+                assertTrue(it.getInt("pid") > 0)
+                assertNotEquals(android.os.Process.myPid(), it.getInt("pid"))
+            }
+        } finally { runCatching { context.unbindService(connection) } }
+    }
+    private fun phase() = runCatching { remote().getString("phase") }.getOrNull()
+    private fun connected() = runCatching { remote().let { it.getString("phase") == "Подключено" && it.getBoolean("running") } }.getOrDefault(false)
+    private fun vpnPid(): String = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+        instrumentation.uiAutomation.executeShellCommand("pidof " + context.packageName + ":vpn")
+    ).bufferedReader().use { it.readText().trim() }
+    private fun remoteResources(): List<Long> = remote().let { b ->
+        listOf("fd", "tun", "threads", "javaKiB", "nativeKiB", "pssKiB").map { key ->
+            (b.get(key) as Number).toLong().also { assertTrue("Invalid $key", it >= 0) }
+        }
+    }
+    private fun preExit(pid: Int, started: Long): List<Long> {
+        val data = org.json.JSONObject(java.io.File(context.filesDir, "vpn-pre-exit.json").readText())
+        assertEquals(pid, data.getInt("pid"))
+        assertEquals(started, data.getLong("processStartedAt"))
+        assertEquals(0, data.getInt("tun"))
+        report("PRE_EXIT,$data")
+        return listOf("fd", "tun", "threads", "javaKiB", "nativeKiB", "pssKiB").map { data.getLong(it) }
+    }
     private fun resources(): List<Long> {
         val files = checkNotNull(java.io.File("/proc/self/fd").listFiles())
         val tun = files.count { runCatching { android.system.Os.readlink(it.path).substringAfterLast('/') == "tun" }.getOrDefault(false) }
@@ -69,18 +110,26 @@ class AndroidRealityRecoveryTest {
         resourceOwners("cold_baseline")
         val warmStops = mutableListOf<List<Long>>()
         val coldSockets = ResourceSnapshots.sockets().values.toSet()
+        val remoteStops = mutableListOf<List<Long>>()
         repeat(5) { cycle ->
+            var identity: Bundle? = null
             try {
                 context.startForegroundService(Intent(context, SeyroVpnService::class.java)
                     .setAction(SeyroVpnService.START)
                     .putExtra(SeyroVpnService.CONFIG, """{"inbounds":[{"tag":"tun","protocol":"tun","settings":{"name":"seyro","MTU":1500}}],"outbounds":[{"tag":"proxy","protocol":"freedom"},{"tag":"direct","protocol":"freedom"}],"routing":{"rules":[]}}""")
                     .putExtra(SeyroVpnService.RECONNECT, false))
                 await("Warm cycle $cycle connected") { connected() }
+                identity = remote()
                 assertTrue("Warm cycle HTTPS", TunnelProbe.check(context))
             } finally {
                 context.startService(Intent(context, SeyroVpnService::class.java).setAction(SeyroVpnService.STOP))
-                await("Warm cycle STOP", 45000) { SeyroVpnService.state.value == "Не подключено" && !XrayEngine.running() }
+                await("Warm cycle STOP", 45000) { vpnPid().isEmpty() }
             }
+            val owner = checkNotNull(identity)
+            val exit = preExit(owner.getInt("pid"), owner.getLong("processStartedAt"))
+            remoteStops.add(exit)
+            val exitLimits = listOf(0L, 0L, 0L, 8192L, 16384L, 32768L)
+            for (i in exitLimits.indices) assertTrue("VPN pre-exit growth metric $i: $remoteStops", exit[i] <= remoteStops.first()[i] + exitLimits[i])
             Runtime.getRuntime().gc()
             SystemClock.sleep(3000)
             val sample = resources()
@@ -97,6 +146,7 @@ class AndroidRealityRecoveryTest {
         }
         val warmBaseline = warmStops.first()
         report("WARM_BASELINE,$warmBaseline")
+        var finalIdentity: Bundle? = null
         try {
             context.startForegroundService(Intent(context, SeyroVpnService::class.java)
                 .setAction(SeyroVpnService.START)
@@ -104,14 +154,15 @@ class AndroidRealityRecoveryTest {
                 .putExtra(SeyroVpnService.FALLBACK, config("xhttp"))
                 .putExtra(SeyroVpnService.RECONNECT, true))
             await("Initial TCP") { connected() }
+            finalIdentity = remote()
             assertTrue("TCP HTTPS", TunnelProbe.check(context))
             report("TCP_CONNECTED")
             resourceOwners("first_connected")
-            await("TCP outage observed") { SeyroVpnService.state.value == "VPN: нет ответа" }
+            await("TCP outage observed") { phase() == "VPN: нет ответа" }
             await("Automatic XHTTP recovery") { connected() }
             assertTrue("XHTTP HTTPS", TunnelProbe.check(context))
             report("XHTTP_CONNECTED")
-            await("XHTTP outage observed") { SeyroVpnService.state.value == "VPN: нет ответа" }
+            await("XHTTP outage observed") { phase() == "VPN: нет ответа" }
             await("Automatic TCP recovery") { connected() }
             assertTrue("Recovered TCP HTTPS", TunnelProbe.check(context))
             report("TCP_RECOVERED")
@@ -148,7 +199,7 @@ class AndroidRealityRecoveryTest {
                 await("VPN after complete outage") { connected() && TunnelProbe.check(context) }
                 report("NETWORK_RECOVERED")
                 for (minutes in listOf(30, 60)) {
-                    val baseline = resources()
+                    val baseline = remoteResources()
                     val start = SystemClock.elapsedRealtime()
                     val samples = mutableListOf<List<Long>>()
                     var probes = 0
@@ -158,7 +209,7 @@ class AndroidRealityRecoveryTest {
                         assertTrue("HTTPS failed during soak", TunnelProbe.check(context))
                         probes++
                         if (probes % 6 == 1) {
-                            val current = resources()
+                            val current = remoteResources()
                             assertEquals("TUN changed during soak", baseline[1], current[1])
                             samples.add(current)
                             report("SOAK_SAMPLE,$minutes,$probes,$current")
@@ -177,8 +228,12 @@ class AndroidRealityRecoveryTest {
             }
         } finally {
             context.startService(Intent(context, SeyroVpnService::class.java).setAction(SeyroVpnService.STOP))
-            await("STOP", 45000) { SeyroVpnService.state.value == "Не подключено" && !XrayEngine.running() }
+            await("STOP", 45000) { vpnPid().isEmpty() }
         }
+        val owner = checkNotNull(finalIdentity)
+        val finalExit = preExit(owner.getInt("pid"), owner.getLong("processStartedAt"))
+        val exitLimits = listOf(8L, 0L, 8L, 8192L, 16384L, 32768L)
+        for (i in exitLimits.indices) assertTrue("Final VPN pre-exit growth metric $i", finalExit[i] <= remoteStops.first()[i] + exitLimits[i])
         assertEquals("TUN retained after STOP", 0L, resources()[1])
         val stopped = mutableListOf<List<Long>>()
         repeat(5) {
