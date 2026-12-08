@@ -552,6 +552,27 @@ class SeyroVpnService : VpnService() {
                             return@Thread
                         }
                         Log.i("SeyroVpnService", "Dedicated VPN process cleanup completed; terminating PID=${android.os.Process.myPid()}")
+                        val snapshot = org.json.JSONObject().apply {
+                            put("pid", android.os.Process.myPid())
+                            put("processStartedAt", android.os.Process.getStartElapsedRealtime())
+                            put("fd", descriptors.size)
+                            put("tun", tunCount)
+                            put("threads", checkNotNull(java.io.File("/proc/self/task").list()).size)
+                            put("javaKiB", (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1024)
+                            put("nativeKiB", android.os.Debug.getNativeHeapAllocatedSize() / 1024)
+                            put("pssKiB", memory.totalPss)
+                            put("sockets", org.json.JSONArray(targets.filter { it.startsWith("socket:[") }))
+                        }
+                        val atomic = android.util.AtomicFile(java.io.File(filesDir, "vpn-pre-exit.json"))
+                        val output = atomic.startWrite()
+                        try {
+                            output.write(snapshot.toString().toByteArray(Charsets.UTF_8))
+                            atomic.finishWrite(output)
+                        } catch (failure: Exception) {
+                            atomic.failWrite(output)
+                            Log.e("SeyroVpnService", "Pre-exit snapshot failed", failure)
+                            return@Thread
+                        }
                         android.os.Process.killProcess(android.os.Process.myPid())
                     } else {
                         Log.e("SeyroVpnService", "Refusing normal PID termination: Xray still running")
