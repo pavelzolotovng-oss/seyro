@@ -34,6 +34,13 @@ class VpnSnapshotBridge : Service() {
                     })
                     putInt("nativePssKiB", memory.nativePss)
                     putBoolean("running", XrayEngine.running())
+                    putBoolean("statsReady", TrafficStats.speed.value != null)
+                    putBundle("sockets", Bundle().apply {
+                        descriptors.forEach { fd ->
+                            val target = runCatching { android.system.Os.readlink(fd.path) }.getOrNull()
+                            if (target != null && target.startsWith("socket:[")) putString(fd.name, target)
+                        }
+                    })
                     putInt("threads", java.io.File("/proc/self/task").list()?.size ?: -1)
                     putLong("javaKiB", (runtime.totalMemory() - runtime.freeMemory()) / 1024)
                     putLong("nativeKiB", android.os.Debug.getNativeHeapAllocatedSize() / 1024)
