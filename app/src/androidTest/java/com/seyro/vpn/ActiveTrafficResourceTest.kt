@@ -13,6 +13,38 @@ import java.net.InetSocketAddress
 class ActiveTrafficResourceTest {
  private val context = InstrumentationRegistry.getInstrumentation().targetContext
  private val manager = context.getSystemService(ConnectivityManager::class.java)
+ private fun remote(): android.os.Bundle {
+  val endpoints = java.util.concurrent.LinkedBlockingQueue<android.os.IBinder>()
+  val replies = java.util.concurrent.LinkedBlockingQueue<android.os.Bundle>()
+  val receiver = android.os.Messenger(android.os.Handler(android.os.Looper.getMainLooper()) { message ->
+   if (message.what == VpnSnapshotBridge.RESOURCES && message.sendingUid == context.applicationInfo.uid) replies.offer(message.data)
+   true
+  })
+  val connection = object : android.content.ServiceConnection {
+   override fun onServiceConnected(name: android.content.ComponentName, binder: android.os.IBinder) { endpoints.offer(binder) }
+   override fun onServiceDisconnected(name: android.content.ComponentName) {}
+  }
+  try {
+   check(context.bindService(Intent(context,VpnSnapshotBridge::class.java),connection,0))
+   val binder = checkNotNull(endpoints.poll(5,java.util.concurrent.TimeUnit.SECONDS))
+   android.os.Messenger(binder).send(android.os.Message.obtain(null,VpnSnapshotBridge.READ).apply {
+    arg1 = VpnSnapshotBridge.RESOURCE_REPORT
+    replyTo = receiver
+   })
+   return checkNotNull(replies.poll(5,java.util.concurrent.TimeUnit.SECONDS)).also {
+    assertTrue(it.getInt("pid") > 0)
+    assertNotEquals(android.os.Process.myPid(),it.getInt("pid"))
+   }
+  } finally { runCatching { context.unbindService(connection) } }
+ }
+ private fun sockets(): Map<String,String> {
+  val data = checkNotNull(remote().getBundle("sockets"))
+  return data.keySet().associateWith { checkNotNull(data.getString(it)) }
+ }
+ private fun vpnPid(): String {
+  val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("pidof " + context.packageName + ":vpn")
+  return android.os.ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText().trim() }
+ }
  private fun await(condition: () -> Boolean) {
   val deadline = SystemClock.elapsedRealtime() + 45000
   while (SystemClock.elapsedRealtime() < deadline) {
@@ -29,30 +61,35 @@ class ActiveTrafficResourceTest {
   try {
    context.startForegroundService(Intent(context,SeyroVpnService::class.java).setAction(SeyroVpnService.START)
     .putExtra(SeyroVpnService.CONFIG,config).putExtra(SeyroVpnService.MTU,1500).putExtra(SeyroVpnService.RECONNECT,false))
-   await { SeyroVpnService.state.value == "Подключено" && XrayEngine.running() }
+   await { runCatching { remote().let { it.getString("phase") == "Подключено" && it.getBoolean("running") } }.getOrDefault(false) }
    // CONNECTED precedes the first successful stats samples and gRPC connection.
-   await { TrafficStats.speed.value != null }
-   val active = ResourceSnapshots.sockets()
+   await { runCatching { remote().getBoolean("statsReady") }.getOrDefault(false) }
+   val active = sockets()
    ResourceSnapshots.details(component,0,"active_baseline",active)
    val activeBaseline = active.values.toSet()
    repeat(50) { index ->
     val network = checkNotNull(manager.activeNetwork)
     assertTrue(manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true)
-    val before = ResourceSnapshots.sockets()
+    val before = sockets()
     action(network)
-    ResourceSnapshots.report(component,index,"traffic",ResourceSnapshots.sockets())
-    ResourceSnapshots.finish(component,index,before,samples)
+    ResourceSnapshots.report(component,index,"traffic",sockets())
+    SystemClock.sleep(100)
+    val after = sockets()
+    ResourceSnapshots.report(component,index,"before",before)
+    ResourceSnapshots.report(component,index,"stop",after)
+    samples.add(after.size)
    }
    if (idleRegression) {
-    val peak = ResourceSnapshots.sockets()
+    val peak = sockets()
     ResourceSnapshots.details(component,0,"idle_begin",peak)
     repeat(33) { minute ->
      SystemClock.sleep(10000)
-     assertTrue(XrayEngine.running())
-     assertEquals("Подключено", SeyroVpnService.state.value)
-     ResourceSnapshots.report(component,minute,"idle",ResourceSnapshots.sockets())
+     val state = remote()
+     assertTrue(state.getBoolean("running"))
+     assertEquals("Подключено", state.getString("phase"))
+     ResourceSnapshots.report(component,minute,"idle",sockets())
     }
-    val remaining = ResourceSnapshots.sockets()
+    val remaining = sockets()
     ResourceSnapshots.details(component,0,"idle_end",remaining)
     val retained = remaining.values.toSet().intersect(peak.values.toSet() - activeBaseline)
     ResourceSnapshots.details(component,0,"retained_owner",remaining.filterValues { it in retained })
@@ -61,8 +98,9 @@ class ActiveTrafficResourceTest {
    }
   } finally {
    context.startService(Intent(context,SeyroVpnService::class.java).setAction(SeyroVpnService.STOP))
-   await { SeyroVpnService.state.value == "Не подключено" && !XrayEngine.running() }
+   await { vpnPid().isEmpty() }
    SystemClock.sleep(1000)
+   assertTrue("VPN process recreated after STOP", vpnPid().isEmpty())
    ResourceSnapshots.report(component,0,"initial",baseline)
    val stopped = ResourceSnapshots.sockets()
    ResourceSnapshots.report(component,0,"core_stopped",stopped)
