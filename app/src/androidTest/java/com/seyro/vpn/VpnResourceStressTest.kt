@@ -43,6 +43,53 @@ class VpnResourceStressTest {
         if (action == SeyroVpnService.START) context.startForegroundService(intent)
         else context.startService(intent)
     }
+    private fun remoteSample(): android.os.Bundle {
+        val endpoints = java.util.concurrent.LinkedBlockingQueue<android.os.IBinder>()
+        val replies = java.util.concurrent.LinkedBlockingQueue<android.os.Bundle>()
+        val receiver = android.os.Messenger(android.os.Handler(android.os.Looper.getMainLooper()) { message ->
+            if (message.what == VpnSnapshotBridge.RESOURCES &&
+                message.sendingUid == context.applicationInfo.uid) replies.offer(message.data)
+            true
+        })
+        val connection = object : android.content.ServiceConnection {
+            override fun onServiceConnected(name: android.content.ComponentName, binder: android.os.IBinder) {
+                endpoints.offer(binder)
+            }
+            override fun onServiceDisconnected(name: android.content.ComponentName) {}
+        }
+        try {
+            check(context.bindService(Intent(context, VpnSnapshotBridge::class.java), connection, 0))
+            val endpoint = checkNotNull(endpoints.poll(5, java.util.concurrent.TimeUnit.SECONDS))
+            android.os.Messenger(endpoint).send(android.os.Message.obtain(null, VpnSnapshotBridge.READ).apply {
+                arg1 = VpnSnapshotBridge.RESOURCE_REPORT
+                replyTo = receiver
+            })
+            return checkNotNull(replies.poll(5, java.util.concurrent.TimeUnit.SECONDS))
+        } finally {
+            runCatching { context.unbindService(connection) }
+        }
+    }
+
+    private fun vpnPid(): Int? {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val output = automation.executeShellCommand("pidof " + context.packageName + ":vpn")
+        return android.os.ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use {
+            it.readText().trim().takeIf { value -> value.isNotEmpty() }?.toInt()
+        }
+    }
+
+    private fun remoteResources(data: android.os.Bundle): Sample {
+        assertTrue(data.getInt("pid") > 0)
+        assertNotEquals(android.os.Process.myPid(), data.getInt("pid"))
+        val result = Sample(data.getInt("fd", -1), data.getInt("tun", -1),
+            data.getInt("threads", -1), data.getLong("javaKiB", -1),
+            data.getLong("nativeKiB", -1), data.getInt("nativePssKiB", -1),
+            data.getInt("pssKiB", -1))
+        assertTrue("Invalid remote metrics: $result", result.fd > 0 && result.tun >= 0 &&
+            result.threads > 0 && result.javaKb >= 0 && result.nativeKb >= 0 &&
+            result.nativePssKb >= 0 && result.totalPssKb > 0)
+        return result
+    }
     private fun settled() = SeyroVpnService.state.value in listOf("Подключено", "VPN: нет ответа")
     private fun dumpResources(label: String) {
         File("/proc/self/fd").listFiles()?.sortedBy { it.name.toIntOrNull() ?: -1 }?.forEach {
@@ -71,19 +118,36 @@ class VpnResourceStressTest {
             repeat(50) { index ->
                 ResourceSnapshots.report("VPN", index, "before", ResourceSnapshots.sockets())
                 command(SeyroVpnService.START)
-                await("START " + index) { SeyroVpnService.state.value == "Подключено" && XrayEngine.running() }
-                val started = sample()
+                var connected: android.os.Bundle? = null
+                await("START " + index) {
+                    connected = runCatching { remoteSample() }.getOrNull()
+                    connected?.getString("phase") == "Подключено" && connected?.getBoolean("running") == true
+                }
+                val startData = checkNotNull(connected)
+                val pid = startData.getInt("pid")
+                assertEquals(pid, vpnPid())
+                val started = remoteResources(startData)
                 assertTrue("TUN descriptor missing", started.tun > 0)
                 android.util.Log.i("SeyroResourceTest", "START " + index + ": " + started)
                 ResourceSnapshots.report("VPN", index, "start", ResourceSnapshots.sockets())
                 command(SeyroVpnService.SWITCH, 1400)
-                await("SWITCH accepted " + index) { SeyroVpnService.state.value == "Переключение сервера…" }
-                await("SWITCH " + index) { SeyroVpnService.state.value == "Подключено" && XrayEngine.running() }
-                android.util.Log.i("SeyroResourceTest", "SWITCH " + index + ": " + sample())
+                await("SWITCH accepted " + index) {
+                    runCatching { remoteSample().getString("phase") }.getOrNull() == "Переключение сервера…"
+                }
+                await("SWITCH " + index) {
+                    val data = runCatching { remoteSample() }.getOrNull()
+                    data?.getString("phase") == "Подключено" && data.getBoolean("running")
+                }
+                val switched = remoteSample()
+                assertEquals(pid, switched.getInt("pid"))
+                assertTrue(remoteResources(switched).tun > 0)
+                android.util.Log.i("SeyroResourceTest", "SWITCH " + index + ": " + remoteResources(switched))
                 ResourceSnapshots.report("VPN", index, "switch", ResourceSnapshots.sockets())
                 command(SeyroVpnService.STOP)
-                await("STOP " + index) { SeyroVpnService.state.value == "Не подключено" && !XrayEngine.running() }
+                await("STOP " + index) { vpnPid() == null }
+                assertNull("VPN PID retained after STOP", vpnPid())
                 val stopped = idle()
+                assertNull("VPN process recreated after STOP", vpnPid())
                 assertEquals("TUN leak at cycle " + index, 0, stopped.tun)
                 samples.add(stopped)
                 ResourceSnapshots.report("VPN", index, "stop", ResourceSnapshots.sockets())
@@ -100,7 +164,7 @@ class VpnResourceStressTest {
             assertTrue("Total PSS growth", tail.maxOf { it.totalPssKb } <= warm.maxOf { it.totalPssKb } + 32768)
             assertTrue("Native allocator growth", tail.maxOf { it.nativeKb } <= warm.maxOf { it.nativeKb } + 16384)
         } finally {
-            if (SeyroVpnService.state.value != "Не подключено") command(SeyroVpnService.STOP)
+            if (vpnPid() != null) command(SeyroVpnService.STOP)
         }
     }
 }
