@@ -257,7 +257,7 @@ class MainActivity : ComponentActivity() {
     val accountSession = remember { com.seyro.vpn.account.AccountSession() }
     val observedTariffs = accountSession.tariffFlow.collectAsState()
     val accountState by accountSession.stateFlow.collectAsState()
-    androidx.activity.compose.BackHandler(enabled = page != 0) { page = if (page == 7) 6 else if (page in 4..5) 3 else 0 }
+    androidx.activity.compose.BackHandler(enabled = page != 0) { page = if (page == 7 || page in 8..9) 6 else if (page in 4..5) 3 else 0 }
     Scaffold(bottomBar = {
      NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
       listOf("Главная", "Серверы", "Подписка", "Настройки").forEachIndexed { i, name ->
@@ -294,7 +294,12 @@ class MainActivity : ComponentActivity() {
            com.seyro.vpn.account.TariffScreen(observedTariffs.value, onSelect = {}, onBack = { page = 6 },
                loading = loading, error = error, onRetry = { retry++ })
        }
+       8, 9 -> {
+        com.seyro.vpn.auth.AuthForm(registration = screen == 9, onBack = { page = 6 },
+         onSwitch = { page = if (screen == 9) 8 else 9 }, onSubmit = { _, _ -> })
+       }
        6 -> {
+        OutlinedButton(onClick = { page = 8 }, modifier = Modifier.fillMaxWidth()) { Text("Вход по электронной почте") }
         com.seyro.vpn.account.AccountScreen(accountState, onTelegram = { val request = accountSession.begin(); accountSession.fail(request) }, onTariffs = { page = 7 }, onLogout = { accountSession.logout() }, onRetry = { accountSession.logout() })
        }
        0 -> {
