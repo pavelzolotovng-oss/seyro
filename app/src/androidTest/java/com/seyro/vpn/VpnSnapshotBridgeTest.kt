@@ -21,7 +21,7 @@ class VpnSnapshotBridgeTest {
         val endpoints = LinkedBlockingQueue<IBinder>()
         val replies = LinkedBlockingQueue<android.os.Bundle>()
         val receiver = Messenger(Handler(Looper.getMainLooper()) { message ->
-            if (message.what == VpnSnapshotBridge.SNAPSHOT) replies.offer(message.data)
+            if (message.what == VpnSnapshotBridge.SNAPSHOT || message.what == VpnSnapshotBridge.RESOURCES) replies.offer(message.data)
             true
         })
         val connection = object : ServiceConnection {
@@ -46,6 +46,19 @@ class VpnSnapshotBridgeTest {
             assertEquals(expectedKeys, first.keySet())
             assertEquals(expectedKeys, second.keySet())
             assertTrue(first.getInt("pid") > 0)
+            assertNotEquals("VPN must be isolated from instrumentation/UI", android.os.Process.myPid(), first.getInt("pid"))
+            remote.send(Message.obtain(null, VpnSnapshotBridge.READ).apply {
+                arg1 = VpnSnapshotBridge.RESOURCE_REPORT
+                replyTo = receiver
+            })
+            val resources = requireNotNull(replies.poll(10, TimeUnit.SECONDS))
+            assertEquals(first.getInt("pid"), resources.getInt("pid"))
+            assertEquals(first.getLong("processStartedAt"), resources.getLong("processStartedAt"))
+            assertTrue(resources.getInt("fd", -1) > 0)
+            assertTrue(resources.getInt("threads", -1) > 0)
+            assertTrue(resources.getLong("javaKiB", -1) >= 0)
+            assertTrue(resources.getLong("nativeKiB", -1) >= 0)
+            assertTrue(resources.getInt("pssKiB", -1) > 0)
             assertEquals(first.getInt("pid"), second.getInt("pid"))
             assertTrue(first.getLong("processStartedAt", -1) >= 0)
             assertEquals(first.getLong("processStartedAt"), second.getLong("processStartedAt"))
