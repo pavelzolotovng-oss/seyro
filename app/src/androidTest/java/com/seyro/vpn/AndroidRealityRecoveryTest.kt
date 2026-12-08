@@ -28,20 +28,42 @@ class AndroidRealityRecoveryTest {
         }
         fail("$label: phase=${phase()}")
     }
-    private fun remote(): Bundle {
-        val endpoints = java.util.concurrent.LinkedBlockingQueue<android.os.IBinder>()
-        val replies = java.util.concurrent.LinkedBlockingQueue<Bundle>()
-        val receiver = android.os.Messenger(android.os.Handler(android.os.Looper.getMainLooper()) { message ->
-            if (message.what == VpnSnapshotBridge.RESOURCES && message.sendingUid == context.applicationInfo.uid) replies.offer(message.data)
-            true
-        })
-        val connection = object : android.content.ServiceConnection {
-            override fun onServiceConnected(name: android.content.ComponentName, binder: android.os.IBinder) { endpoints.offer(binder) }
-            override fun onServiceDisconnected(name: android.content.ComponentName) {}
-        }
+    // One binding and reply endpoint per VPN lifetime, not per status poll.
+    private val endpoints = java.util.concurrent.LinkedBlockingQueue<android.os.IBinder>()
+    private val replies = java.util.concurrent.LinkedBlockingQueue<Bundle>()
+    private val receiver = android.os.Messenger(android.os.Handler(android.os.Looper.getMainLooper()) { message ->
+        if (message.what == VpnSnapshotBridge.RESOURCES && message.sendingUid == context.applicationInfo.uid) replies.offer(message.data)
+        true
+    })
+    private var connection: android.content.ServiceConnection? = null
+    private var endpoint: android.os.Messenger? = null
+
+    private fun closeRemote() {
+        val active = connection
+        connection = null
+        endpoint = null
         try {
-            check(context.bindService(Intent(context, VpnSnapshotBridge::class.java), connection, 0))
-            android.os.Messenger(checkNotNull(endpoints.poll(5, java.util.concurrent.TimeUnit.SECONDS))).send(
+            if (active != null) context.unbindService(active)
+        } finally {
+            endpoints.clear()
+            replies.clear()
+        }
+    }
+
+    private fun remote(): Bundle {
+        try {
+            if (connection == null) {
+                val active = object : android.content.ServiceConnection {
+                    override fun onServiceConnected(name: android.content.ComponentName, binder: android.os.IBinder) {
+                        endpoints.offer(binder)
+                    }
+                    override fun onServiceDisconnected(name: android.content.ComponentName) {}
+                }
+                check(context.bindService(Intent(context, VpnSnapshotBridge::class.java), active, 0))
+                connection = active
+                endpoint = android.os.Messenger(checkNotNull(endpoints.poll(5, java.util.concurrent.TimeUnit.SECONDS)))
+            }
+            checkNotNull(endpoint).send(
                 android.os.Message.obtain(null, VpnSnapshotBridge.READ).apply {
                     arg1 = VpnSnapshotBridge.RESOURCE_REPORT
                     replyTo = receiver
@@ -50,7 +72,10 @@ class AndroidRealityRecoveryTest {
                 assertTrue(it.getInt("pid") > 0)
                 assertNotEquals(android.os.Process.myPid(), it.getInt("pid"))
             }
-        } finally { runCatching { context.unbindService(connection) } }
+        } catch (failure: Exception) {
+            closeRemote()
+            throw failure
+        }
     }
     private fun phase() = runCatching { remote().getString("phase") }.getOrNull()
     private fun connected() = runCatching { remote().let { it.getString("phase") == "Подключено" && it.getBoolean("running") } }.getOrDefault(false)
@@ -129,6 +154,7 @@ class AndroidRealityRecoveryTest {
                 identity = remote()
                 assertTrue("Warm cycle HTTPS", TunnelProbe.check(context))
             } finally {
+                closeRemote()
                 context.startService(Intent(context, SeyroVpnService::class.java).setAction(SeyroVpnService.STOP))
                 await("Warm cycle STOP", 45000) { vpnPid().isEmpty() }
             }
@@ -234,6 +260,7 @@ class AndroidRealityRecoveryTest {
                 }
             }
         } finally {
+            closeRemote()
             context.startService(Intent(context, SeyroVpnService::class.java).setAction(SeyroVpnService.STOP))
             await("STOP", 45000) { vpnPid().isEmpty() }
         }
