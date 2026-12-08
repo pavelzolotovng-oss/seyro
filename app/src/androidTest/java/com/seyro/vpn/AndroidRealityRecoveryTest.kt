@@ -68,6 +68,15 @@ class AndroidRealityRecoveryTest {
         assertEquals(started, data.getLong("processStartedAt"))
         assertEquals(0, data.getInt("tun"))
         report("PRE_EXIT,$data")
+        val owners = data.getJSONArray("threadOwners")
+        assertTrue("Missing VPN thread owners", owners.length() > 0)
+        for (i in 0 until owners.length()) report("VPN_THREAD_OWNER,${owners.getJSONObject(i)}")
+        val javaOwners = data.getJSONArray("javaThreadOwners")
+        assertTrue("Missing VPN Java thread owners", javaOwners.length() > 0)
+        for (i in 0 until javaOwners.length()) report("VPN_JAVA_THREAD,${javaOwners.getJSONObject(i)}")
+        val goRuntime = data.getString("goRuntime")
+        assertFalse("Missing VPN Go profile", goRuntime.startsWith("unavailable"))
+        goRuntime.lineSequence().forEach { report("VPN_GO_RUNTIME,$it") }
         return listOf("fd", "tun", "threads", "javaKiB", "nativeKiB", "pssKiB").map { data.getLong(it) }
     }
     private fun resources(): List<Long> {
@@ -90,10 +99,8 @@ class AndroidRealityRecoveryTest {
             report("JAVA_THREAD,$stage,${thread.id},${thread.name},${thread.state},daemon=${thread.isDaemon}")
             stack.forEach { frame -> report("JAVA_STACK,$stage,${thread.id},$frame") }
         }
-        if (stage != "cold_baseline") {
-            val snapshot = Class.forName("libXray.LibXray").getMethod("nativeRuntimeSnapshot").invoke(null) as String
-            snapshot.lineSequence().forEach { line -> report("GO_RUNTIME,$stage,$line") }
-        }
+        // Native runtime ownership is captured in the VPN process pre-exit snapshot.
+        // Never initialize gomobile in the instrumentation/UI process.
         val tasks = checkNotNull(java.io.File("/proc/self/task").listFiles())
         for (task in tasks.sortedBy { it.name.toIntOrNull() ?: -1 }) {
             val name = runCatching { java.io.File(task, "comm").readText().trim() }.getOrNull() ?: continue
