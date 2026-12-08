@@ -552,7 +552,28 @@ class SeyroVpnService : VpnService() {
                             return@Thread
                         }
                         Log.i("SeyroVpnService", "Dedicated VPN process cleanup completed; terminating PID=${android.os.Process.myPid()}")
+                        val taskOwners = org.json.JSONArray()
+                        checkNotNull(java.io.File("/proc/self/task").listFiles()).forEach { task ->
+                            taskOwners.put(org.json.JSONObject().apply {
+                                put("tid", task.name)
+                                put("name", runCatching { java.io.File(task, "comm").readText().trim() }.getOrDefault("unavailable"))
+                                put("wait", runCatching { java.io.File(task, "wchan").readText().trim() }.getOrDefault("unavailable"))
+                            })
+                        }
+                        val javaOwners = org.json.JSONArray()
+                        Thread.getAllStackTraces().forEach { (thread, stack) ->
+                            javaOwners.put(org.json.JSONObject().apply {
+                                put("name", thread.name)
+                                put("state", thread.state.name)
+                                put("stack", org.json.JSONArray(stack.map { it.toString() }))
+                            })
+                        }
                         val snapshot = org.json.JSONObject().apply {
+                            put("threadOwners", taskOwners)
+                            put("javaThreadOwners", javaOwners)
+                            put("goRuntime", runCatching {
+                                Class.forName("libXray.LibXray").getMethod("nativeRuntimeSnapshot").invoke(null) as String
+                            }.getOrElse { "unavailable: ${it.javaClass.simpleName}" })
                             put("pid", android.os.Process.myPid())
                             put("processStartedAt", android.os.Process.getStartElapsedRealtime())
                             put("fd", descriptors.size)
