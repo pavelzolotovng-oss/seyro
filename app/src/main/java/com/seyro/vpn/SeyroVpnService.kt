@@ -540,6 +540,17 @@ class SeyroVpnService : VpnService() {
                 if (android.os.Build.VERSION.SDK_INT >= 28 &&
                     isDedicatedVpnProcess(packageName, android.app.Application.getProcessName())) {
                     if (!XrayEngine.running()) {
+                        val descriptors = checkNotNull(java.io.File("/proc/self/fd").listFiles())
+                        val targets = descriptors.mapNotNull { runCatching { android.system.Os.readlink(it.path) }.getOrNull() }
+                        val tunCount = targets.count { it.substringAfterLast('/') == "tun" }
+                        val sockets = targets.count { it.startsWith("socket:[") }
+                        val memory = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+                        Log.i("SeyroVpnService", "SEYRO_PRE_EXIT,pid=${android.os.Process.myPid()},fd=${descriptors.size},tun=$tunCount,sockets=$sockets,threads=${java.io.File("/proc/self/task").list()?.size ?: -1},pssKiB=${memory.totalPss}")
+                        if (tunCount != 0) {
+                            Log.e("SeyroVpnService", "Refusing normal PID termination: TUN retained")
+                            transition(VpnPhase.ERROR)
+                            return@Thread
+                        }
                         Log.i("SeyroVpnService", "Dedicated VPN process cleanup completed; terminating PID=${android.os.Process.myPid()}")
                         android.os.Process.killProcess(android.os.Process.myPid())
                     } else {
