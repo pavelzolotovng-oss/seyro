@@ -43,30 +43,47 @@ class VpnResourceStressTest {
         if (action == SeyroVpnService.START) context.startForegroundService(intent)
         else context.startService(intent)
     }
-    private fun remoteSample(): android.os.Bundle {
-        val endpoints = java.util.concurrent.LinkedBlockingQueue<android.os.IBinder>()
-        val replies = java.util.concurrent.LinkedBlockingQueue<android.os.Bundle>()
-        val receiver = android.os.Messenger(android.os.Handler(android.os.Looper.getMainLooper()) { message ->
-            if (message.what == VpnSnapshotBridge.RESOURCES &&
-                message.sendingUid == context.applicationInfo.uid) replies.offer(message.data)
-            true
-        })
-        val connection = object : android.content.ServiceConnection {
-            override fun onServiceConnected(name: android.content.ComponentName, binder: android.os.IBinder) {
-                endpoints.offer(binder)
-            }
-            override fun onServiceDisconnected(name: android.content.ComponentName) {}
-        }
+    private val endpoints = java.util.concurrent.LinkedBlockingQueue<android.os.IBinder>()
+    private val replies = java.util.concurrent.LinkedBlockingQueue<android.os.Bundle>()
+    private val receiver = android.os.Messenger(android.os.Handler(android.os.Looper.getMainLooper()) { message ->
+        if (message.what == VpnSnapshotBridge.RESOURCES &&
+            message.sendingUid == context.applicationInfo.uid) replies.offer(message.data)
+        true
+    })
+    private var connection: android.content.ServiceConnection? = null
+    private var endpoint: android.os.Messenger? = null
+    private fun closeRemote() {
+        val active = connection
+        connection = null
+        endpoint = null
         try {
-            check(context.bindService(Intent(context, VpnSnapshotBridge::class.java), connection, 0))
-            val endpoint = checkNotNull(endpoints.poll(5, java.util.concurrent.TimeUnit.SECONDS))
-            android.os.Messenger(endpoint).send(android.os.Message.obtain(null, VpnSnapshotBridge.READ).apply {
+            if (active != null) context.unbindService(active)
+        } finally {
+            endpoints.clear()
+            replies.clear()
+        }
+    }
+    private fun remoteSample(): android.os.Bundle {
+        try {
+            if (connection == null) {
+                val active = object : android.content.ServiceConnection {
+                    override fun onServiceConnected(name: android.content.ComponentName, binder: android.os.IBinder) {
+                        endpoints.offer(binder)
+                    }
+                    override fun onServiceDisconnected(name: android.content.ComponentName) {}
+                }
+                check(context.bindService(Intent(context, VpnSnapshotBridge::class.java), active, 0))
+                connection = active
+                endpoint = android.os.Messenger(checkNotNull(endpoints.poll(5, java.util.concurrent.TimeUnit.SECONDS)))
+            }
+            checkNotNull(endpoint).send(android.os.Message.obtain(null, VpnSnapshotBridge.READ).apply {
                 arg1 = VpnSnapshotBridge.RESOURCE_REPORT
                 replyTo = receiver
             })
             return checkNotNull(replies.poll(5, java.util.concurrent.TimeUnit.SECONDS))
-        } finally {
-            runCatching { context.unbindService(connection) }
+        } catch (failure: Exception) {
+            closeRemote()
+            throw failure
         }
     }
 
@@ -114,6 +131,9 @@ class VpnResourceStressTest {
     @Test fun fiftyLifecycleCycles() {
         assertNull("VPN permission must be granted by emulator setup", VpnService.prepare(context))
         val samples = mutableListOf<Sample>()
+        val starts = mutableListOf<Sample>()
+        val switches = mutableListOf<Sample>()
+        val exits = mutableListOf<List<Long>>()
         try {
             repeat(50) { index ->
                 ResourceSnapshots.report("VPN", index, "before", ResourceSnapshots.sockets())
@@ -127,6 +147,7 @@ class VpnResourceStressTest {
                 val pid = startData.getInt("pid")
                 assertEquals(pid, vpnPid())
                 val started = remoteResources(startData)
+                starts.add(started)
                 assertTrue("TUN descriptor missing", started.tun > 0)
                 android.util.Log.i("SeyroResourceTest", "START " + index + ": " + started)
                 ResourceSnapshots.report("VPN", index, "start", ResourceSnapshots.sockets())
@@ -141,11 +162,23 @@ class VpnResourceStressTest {
                 val switched = remoteSample()
                 assertEquals(pid, switched.getInt("pid"))
                 assertTrue(remoteResources(switched).tun > 0)
+                switches.add(remoteResources(switched))
                 android.util.Log.i("SeyroResourceTest", "SWITCH " + index + ": " + remoteResources(switched))
                 ResourceSnapshots.report("VPN", index, "switch", ResourceSnapshots.sockets())
+                closeRemote()
                 command(SeyroVpnService.STOP)
                 await("STOP " + index) { vpnPid() == null }
                 assertNull("VPN PID retained after STOP", vpnPid())
+                val exit = org.json.JSONObject(File(context.filesDir, "vpn-pre-exit.json").readText())
+                assertEquals(pid, exit.getInt("pid"))
+                assertEquals(startData.getLong("processStartedAt"), exit.getLong("processStartedAt"))
+                assertEquals("Remote TUN retained", 0, exit.getInt("tun"))
+                val metrics = listOf("fd", "threads", "javaKiB", "nativeKiB", "pssKiB").map { exit.getLong(it) }
+                assertTrue("Invalid pre-exit metrics", metrics.all { it >= 0 } && metrics[0] > 0 && metrics[1] > 0)
+                exits.add(metrics)
+                InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                    putString("stream", "\nSEYRO_VPN_PRE_EXIT,$index,$metrics\n")
+                })
                 val stopped = idle()
                 assertNull("VPN process recreated after STOP", vpnPid())
                 assertEquals("TUN leak at cycle " + index, 0, stopped.tun)
@@ -163,7 +196,20 @@ class VpnResourceStressTest {
             assertTrue("Java heap growth", tail.maxOf { it.javaKb } <= warm.maxOf { it.javaKb } + 8192)
             assertTrue("Total PSS growth", tail.maxOf { it.totalPssKb } <= warm.maxOf { it.totalPssKb } + 32768)
             assertTrue("Native allocator growth", tail.maxOf { it.nativeKb } <= warm.maxOf { it.nativeKb } + 16384)
+            for ((stage, values) in listOf("START" to starts, "SWITCH" to switches)) {
+                val baseline = values.subList(4, 10)
+                val last = values.takeLast(5)
+                assertTrue("$stage VPN FD growth", last.maxOf { it.fd } <= baseline.maxOf { it.fd } + 8)
+                assertTrue("$stage VPN thread growth", last.maxOf { it.threads } <= baseline.maxOf { it.threads } + 8)
+                assertTrue("$stage VPN Java growth", last.maxOf { it.javaKb } <= baseline.maxOf { it.javaKb } + 8192)
+                assertTrue("$stage VPN native growth", last.maxOf { it.nativeKb } <= baseline.maxOf { it.nativeKb } + 16384)
+                assertTrue("$stage VPN PSS growth", last.maxOf { it.totalPssKb } <= baseline.maxOf { it.totalPssKb } + 32768)
+            }
+            val limits = listOf(8L, 8L, 8192L, 16384L, 32768L)
+            for (i in limits.indices) assertTrue("VPN pre-exit growth metric $i",
+                exits.takeLast(5).maxOf { it[i] } <= exits.subList(4, 10).maxOf { it[i] } + limits[i])
         } finally {
+            closeRemote()
             if (vpnPid() != null) command(SeyroVpnService.STOP)
         }
     }
